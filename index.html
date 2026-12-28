@@ -71,6 +71,7 @@ legend{margin-bottom:10px;padding:0}
 .modes input:checked+span{border-color:var(--c);background:var(--hover)}
 .modes input:checked+span .sleeve::before{transform:translateX(17px) rotate(120deg)}
 .modes input:focus-visible+span{outline:3px solid var(--ink);outline-offset:3px}
+.modes label:last-child:nth-child(odd),#modeTabs button:last-child:nth-child(odd){grid-column:1/-1}
 @media(max-width:374px){.modes label>span{grid-template-columns:minmax(0,1fr)}}
 
 /* artyści */
@@ -119,6 +120,8 @@ legend{margin-bottom:10px;padding:0}
 #answers .ok i,#answers .bad i{font-size:0;background:#0003;color:#fff}
 #answers .ok i::before,#answers .bad i::before{content:"✓";font:700 19px/1 system-ui,sans-serif}
 #answers .bad i::before{content:"✕"}
+#lyric{margin:0 0 20px;font-size:21px;line-height:1.35;font-weight:600;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+#lyric p{margin:0 0 5px}
 #guess>div{display:flex;gap:8px}#guess input{min-width:0;flex:1}#skip{width:100%}
 #more{margin-top:14px}#more p{margin:0 0 10px}#longer{width:100%}
 #after{margin-top:18px}
@@ -177,6 +180,7 @@ legend{margin-bottom:10px;padding:0}
     <label><input type="radio" name="mode" value="normal"><span style="--c:#ffcf33"><i class="sleeve"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="#ffcf33"/><path d="M8 9h32v5H8zM8 27h24v5H8zM8 36h28v5H8z" fill="#14111d"/><path d="M8 18h32v5H8z" fill="#fff"/></svg></i><b></b><small>15 sekund na odpowiedź</small></span></label>
     <label><input type="radio" name="mode" value="hard"><span style="--c:#b79bff"><i class="sleeve"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="#b79bff"/><circle cx="24" cy="24" r="17" fill="#14111d"/><path d="M24 24V7a17 17 0 0 1 14.700 8.500z" fill="#fff"/></svg></i><b></b><small>1 sekunda piosenki, 3 próby, 3 powtórki</small></span></label>
     <label><input type="radio" name="mode" value="type"><span style="--c:#56d4c2"><i class="sleeve"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="#56d4c2"/><path d="M6 38 16 10h6l10 28h-6l-2-6.500H14L12 38zm9.700-11.500h6.600L19 16z" fill="#14111d"/><path d="M36 8h5v32h-5z" fill="#fff"/></svg></i><b></b><small>Sam wpisujesz tytuł, 30 sekund</small></span></label>
+    <label><input type="radio" name="mode" value="lyric"><span style="--c:#6db3ff"><i class="sleeve"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="#6db3ff"/><path d="M7 9h34v23H25l-9 9v-9H7z" fill="#14111d"/><path d="M13 15h22v4H13zM13 22h14v4H13z" fill="#fff"/></svg></i><b></b><small>Czytasz fragment tekstu, 25 sekund</small></span></label>
     <label><input type="radio" name="mode" value="classic"><span style="--c:#ff5a5f"><i class="sleeve"><svg viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" fill="#ff5a5f"/><path d="M0 0h48v24H0z" fill="#fff"/><circle cx="24" cy="24" r="14" fill="#14111d"/><circle cx="24" cy="24" r="4.500" fill="#fff"/></svg></i><b></b><small>Kultowe hity, bez wybierania artystów</small></span></label>
   </div></fieldset>
   <div id="artistBox">
@@ -189,7 +193,7 @@ legend{margin-bottom:10px;padding:0}
   <div class="row"><button class="main" id="start" disabled>Graj</button><button id="openRecords">Rekordy</button></div>
   <p class="msg" id="startMsg" role="status"></p>
   <p id="best" class="muted"></p>
-  <p class="muted">Fragmenty i okładki: iTunes, zapasowo Deezer.</p>
+  <p class="muted">Fragmenty i okładki: iTunes, zapasowo Deezer. Teksty: LRCLIB.</p>
 </section>
 
 <section id="game" hidden>
@@ -202,6 +206,7 @@ legend{margin-bottom:10px;padding:0}
     <svg class="arm" viewBox="0 0 60 120" aria-hidden="true"><circle cx="44" cy="16" r="13" fill="#3a3352"/><path d="M44 16V74L30 98" fill="none" stroke="#d9d3e6" stroke-width="4.500" stroke-linecap="round" stroke-linejoin="round"/><path d="M33.500 91 23 109l8 4.500L41 95.500z" fill="var(--accent)"/><circle cx="44" cy="16" r="6" fill="#d9d3e6"/></svg>
     <button id="play" hidden>▶ Odtwórz</button>
   </div>
+  <blockquote id="lyric" hidden></blockquote>
   <div id="answers"></div>
   <form id="guess" hidden>
     <div><input id="title" type="text" aria-label="Tytuł piosenki" placeholder="Wpisz tytuł" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button>Sprawdź</button></div>
@@ -215,7 +220,7 @@ legend{margin-bottom:10px;padding:0}
 <section id="records" hidden>
   <h2>Rekordy</h2>
   <div class="tabs" id="tabs"><button data-tab="mine">Moje</button><button data-tab="global">Globalne</button></div>
-  <div class="tabs" id="modeTabs" hidden><button data-mode="normal"></button><button data-mode="hard"></button><button data-mode="type"></button><button data-mode="classic"></button></div>
+  <div class="tabs" id="modeTabs" hidden><button data-mode="normal"></button><button data-mode="hard"></button><button data-mode="type"></button><button data-mode="lyric"></button><button data-mode="classic"></button></div>
   <div id="tables"></div>
   <button class="main" id="closeRecords">Wróć do menu</button>
 </section>
@@ -243,19 +248,23 @@ legend{margin-bottom:10px;padding:0}
 const MY_CODE = [document.currentScript.textContent, document.querySelector('style').textContent];
 // ---- Ustawienia gry ----
 const ROUNDS = 10, SECONDS = 15, MAX_ARTISTS = 8, COUNTRY = 'PL';
-const MODE_NAMES = { normal: 'Normalny', hard: 'Sekunda', type: 'Z pamięci', classic: 'Polskie klasyki' }; // nazwy trybów widoczne w grze
+const MODE_NAMES = { normal: 'Normalny', hard: 'Sekunda', type: 'Z pamięci', lyric: 'Z tekstu', classic: 'Polskie klasyki' }; // nazwy trybów widoczne w grze
 // Tryb normalny: 1 = punkty spadają równo, więcej = szybszy spadek w pierwszych sekundach.
 const SPEED = 1.8;
 const speedPoints = left => 10 + Math.round(90 * (Math.max(0, left) / SECONDS) ** SPEED);
 // Tryb „Z pamięci”: pisanie zajmuje czas, więc punkty spadają wolniej (3 na sekundę), ale od pierwszej chwili.
 const TYPE_SECONDS = 30;
 const typePoints = left => 10 + Math.round(90 * Math.max(0, left) / TYPE_SECONDS);
+// Tryb „Z tekstu”: czytanie też zajmuje czas, więc punkty spadają równo.
+const LYRIC_SECONDS = 25;
+const lyricPoints = left => 10 + Math.round(90 * Math.max(0, left) / LYRIC_SECONDS);
+const timeFor = g => g.type ? TYPE_SECONDS : g.lyric ? LYRIC_SECONDS : SECONDS;
 // Tryb „Sekunda”: długość fragmentu i punkty w kolejnych próbach.
 const HARD = [{ sec: 1, pts: 1000 }, { sec: 3, pts: 600 }, { sec: 8, pts: 300 }];
 const REPLAYS = 3; // tyle razy w jednej rundzie można ponownie odsłuchać fragment
 const HARD_FROM = 3; // pomijamy początek nagrania, bo bywa wyciszony
 
-const ACCENTS = { normal: '#ffcf33', hard: '#b79bff', type: '#56d4c2', classic: '#ff5a5f' }; // te same kolory mają okładki w menu
+const ACCENTS = { normal: '#ffcf33', hard: '#b79bff', type: '#56d4c2', lyric: '#6db3ff', classic: '#ff5a5f' }; // te same kolory mają okładki w menu
 
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -345,7 +354,7 @@ function loadTracks(a) {
 // ---- Wybór artystów ----
 let picked = store.get('artists', []), loading = false;
 let mode = store.get('mode', 'normal'); if (!Object.hasOwn(MODE_NAMES, mode)) mode = 'normal';
-const modeOf = g => g.classic ? 'classic' : g.type ? 'type' : g.hard ? 'hard' : 'normal';
+const modeOf = g => g.classic ? 'classic' : g.type ? 'type' : g.lyric ? 'lyric' : g.hard ? 'hard' : 'normal';
 // Lista najlepszych wyników, osobna dla każdego trybu.
 const KEEP = 10;
 const scores = m => { const l = store.get('scores_' + m, []); return Array.isArray(l) ? l : []; };
@@ -704,6 +713,58 @@ async function classicGame() {
   return { classic: true, artists: ['Kultowe polskie piosenki'], pool, queue, total: Math.min(ROUNDS, queue.length), score: 0, log: [] };
 }
 
+// ---- Tryb „Z tekstu” ----
+// Teksty pobieramy na bieżąco z otwartej bazy LRCLIB i pokazujemy tylko krótki fragment.
+async function lrclib(path, params) {
+  const stop = new AbortController(), t = setTimeout(() => stop.abort(), 8000);
+  try {
+    const res = await fetch(`https://lrclib.net/api/${path}?` + new URLSearchParams(params), { signal: stop.signal });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error('lrclib ' + res.status);
+    return await res.json();
+  } finally { clearTimeout(t); }
+}
+const lyricCache = new Map();
+async function lyricsOf(t, by) {
+  const k = by + '|' + key(t.title); if (lyricCache.has(k)) return lyricCache.get(k);
+  const title = t.title.replace(/\s*[(\[].*$/, '').trim() || t.title;
+  let hit = await lrclib('get', { artist_name: t.artist.replace(/ feat\. .*$/, ''), track_name: title });
+  if (!hit?.plainLyrics) {
+    const list = await lrclib('search', { artist_name: by, track_name: title }) || [];
+    hit = list.find(x => x.plainLyrics && credits(by, x.artistName, x.trackName) && titleForms(x.trackName).includes(plain(title)));
+  }
+  const lines = (hit?.plainLyrics || '').split('\n').map(l => l.trim());
+  lyricCache.set(k, lines); return lines;
+}
+// Czy we fragmencie pada tytuł, także odmieniony („Baśka” i „Baśkę”).
+function givesAway(text, title) {
+  const letters = t => t.replace(/\$/g, 's').replace(/@/g, 'a'); // „TOA$T” to też „toast”
+  text = letters(text); title = letters(title);
+  const said = words(text), stems = words(title.replace(/\s*[(\[].*$/, '').trim() || title).trim().split(' ');
+  return stems.every(w => said.includes(' ' + (w.length > 4 ? w.slice(0, Math.max(4, w.length - 2)) : w + ' ')));
+}
+function excerpt(lines, title) {
+  const found = { 3: [], 2: [] };
+  const bad = l => !l || /^[\[(].*[\])]$/.test(l) || /^(refren|zwrotka|chorus|verse|bridge|intro|outro)\b.{0,12}$/i.test(l);
+  for (const n of [3, 2]) for (let i = 0; i + n <= lines.length; i++) {
+    const part = lines.slice(i, i + n), text = part.join(' ');
+    if (part.some(bad) || new Set(part.map(key)).size < n || text.length < 40 || text.length > 190 || givesAway(text, title)) continue;
+    found[n].push(part);
+  }
+  return shuffle(found[3])[0] || shuffle(found[2])[0] || null;
+}
+async function withLyrics(pool) { // szukamy partiami, aż uzbiera się na całą grę
+  const out = []; let failed = 0;
+  for (let i = 0; i < pool.length && i < 48 && out.length < ROUNDS && failed < 6; i += 6) {
+    const part = pool.slice(i, i + 6), res = await Promise.allSettled(part.map(t => lyricsOf(t, t.by)));
+    res.forEach((x, j) => {
+      if (x.status === 'rejected') { failed++; return; }
+      const lyric = excerpt(x.value, part[j].title); if (lyric) out.push({ track: part[j], lyric });
+    });
+  }
+  return { list: out.slice(0, ROUNDS), failed };
+}
+
 // ---- Gra ----
 const audio = new Audio(); audio.preload = 'auto';
 let g = null, r = null;
@@ -719,7 +780,7 @@ async function start() {
     }
     const res = await Promise.allSettled(picked.map(loadTracks));
     // Po równo z każdego artysty, bez powtórzeń tytułów.
-    const piles = res.map(x => shuffle(x.status === 'fulfilled' ? x.value : [])), seen = new Set(), pool = [];
+    const piles = res.map((x, i) => shuffle(x.status === 'fulfilled' ? x.value.map(t => Object.assign(t, { by: picked[i].name })) : [])), seen = new Set(), pool = [];
     while (piles.some(p => p.length)) for (const pile of shuffle(piles)) {
       const t = pile.pop(); if (t && !seen.has(key(t.title))) { seen.add(key(t.title)); pool.push(t); }
     }
@@ -727,6 +788,17 @@ async function start() {
       show('home');
       $('startMsg').textContent = 'Za mało piosenek z fragmentami. Dodaj kolejnego artystę albo sprawdź internet.';
       return;
+    }
+    if (mode === 'lyric') {
+      $('start').textContent = 'Szukam tekstów…';
+      const { list, failed } = await withLyrics(pool);
+      if (list.length < 4) {
+        show('home');
+        $('startMsg').textContent = failed ? 'Baza tekstów nie odpowiada. Spróbuj ponownie za chwilę albo zagraj w innym trybie.' : 'Za mało piosenek z tekstem. Dodaj kolejnego artystę.';
+        return;
+      }
+      g = { lyric: true, artists: picked.map(a => a.name), pool, lyrics: new Map(list.map(x => [x.track, x.lyric])), queue: list.map(x => x.track), total: list.length, score: 0, log: [] };
+      show('game'); nextRound(); return;
     }
     g = { hard: mode === 'hard', type: mode === 'type', artists: picked.map(a => a.name), pool, queue: [...pool], total: Math.min(ROUNDS, pool.length), score: 0, log: [] };
     show('game'); nextRound();
@@ -742,19 +814,25 @@ function nextRound() {
   const same = others.filter(t => t.artist === track.artist);
   // W klasykach najwyżej jedna zła odpowiedź jest tego samego wykonawcy, reszta to inne hity.
   const wrong = [...(g.classic ? same.slice(0, 1) : same), ...others.filter(t => t.artist !== track.artist)].slice(0, 3);
-  r = { track, done: false, left: g.type ? TYPE_SECONDS : SECONDS, last: 0, stage: 0, from: null, replays: REPLAYS, ended: false };
+  r = { track, done: false, left: timeFor(g), last: 0, stage: 0, from: null, replays: REPLAYS, ended: false };
   $('round').textContent = `Runda ${g.log.length + 1} z ${g.total}`;
   $('pts').textContent = `${g.score} pkt`; drawDots(); $('glow').className = '';
   $('after').hidden = true; $('play').hidden = true; $('more').hidden = true;
   $('deck').className = 'deck'; $('label').textContent = '?'; $('label').style.backgroundImage = '';
   $('bar').style.strokeDashoffset = 0;
-  $('game').classList.toggle('typing', !!g.type); $('guess').hidden = !g.type; audio.loop = !!g.type;
+  $('game').classList.toggle('typing', !!(g.type || g.lyric)); $('guess').hidden = !g.type; audio.loop = !!g.type;
   $('title').value = ''; $('guessMsg').textContent = '';
   $('answers').replaceChildren(...(g.type ? [] : shuffle([track, ...wrong])).map((t, i) => {
     const b = el('button'); b.append(el('i', i + 1), el('span', t.title));
     b.track = t; b.disabled = true; b.onclick = () => choose(t); return b;
   }));
   if (g.type) $('title').focus({ preventScroll: true }); // od razu po dotknięciu, inaczej iPhone nie pokaże klawiatury
+  $('lyric').hidden = !g.lyric;
+  if (g.lyric) { // cisza do odpowiedzi, czas płynie od razu
+    audio.pause(); $('lyric').replaceChildren(...g.lyrics.get(track).map(l => el('p', l)));
+    for (const b of $('answers').children) b.disabled = false;
+    r.last = performance.now(); requestAnimationFrame(tick); return;
+  }
   audio.src = track.preview + (g.hard ? '#t=' + HARD_FROM : ''); play();
 }
 function play(resume = false) {
@@ -762,10 +840,10 @@ function play(resume = false) {
   $('play').hidden = true; $('play').disabled = false; $('play').textContent = '▶ Odtwórz';
   r.ended = false;
   if (g.hard && !resume && r.from !== null) audio.currentTime = r.from; // fragment zawsze od tego samego miejsca
-  audio.play().catch(e => { if (mine === r && !r.done && e.name === 'NotAllowedError') $('play').hidden = false; });
+  audio.play().catch(e => { if (mine === r && r && (!r.done || g.lyric) && e.name === 'NotAllowedError') $('play').hidden = false; });
 }
 audio.onplaying = () => {
-  if (!r) return; $('deck').classList.add('playing');
+  if (!r || g.lyric && !r.done) return; $('deck').classList.add('playing');
   if (g.hard && !r.done) {
     if (r.from === null) {
       r.from = audio.currentTime;
@@ -776,7 +854,7 @@ audio.onplaying = () => {
   } else if (!r.done) { for (const b of $('answers').children) b.disabled = false; r.last = performance.now(); requestAnimationFrame(tick); }
 };
 audio.onwaiting = () => $('deck').classList.remove('playing');
-audio.onpause = () => { $('deck').classList.remove('playing'); if (r && !r.done && !audio.error && audio.currentTime > 0) $('play').hidden = false; };
+audio.onpause = () => { $('deck').classList.remove('playing'); if (r && !r.done && !g.lyric && !audio.error && audio.currentTime > 0) $('play').hidden = false; };
 audio.onerror = () => { // zepsuty fragment: bierzemy następną piosenkę
   if (!r || r.done) return;
   if (!g.queue.length) g.total = g.log.length;
@@ -849,16 +927,16 @@ function tick() {
   cancelAnimationFrame(raf);
   if (!r || r.done) return;
   const now = performance.now();
-  if (!audio.paused && audio.readyState > 2) r.left -= (now - r.last) / 1000; // czas stoi, gdy muzyka się ładuje
+  if (g.lyric || !audio.paused && audio.readyState > 2) r.left -= (now - r.last) / 1000; // czas stoi, gdy muzyka się ładuje
   r.last = now;
-  $('bar').style.strokeDashoffset = 100 * (1 - Math.max(0, r.left) / (g.type ? TYPE_SECONDS : SECONDS));
+  $('bar').style.strokeDashoffset = 100 * (1 - Math.max(0, r.left) / timeFor(g));
   if (r.left <= 0) return answer(null);
   raf = requestAnimationFrame(tick);
 }
 function answer(t) {
   if (!r || r.done) return;
   r.done = true;
-  const ok = t === r.track, pts = !ok ? 0 : g.hard ? HARD[r.stage].pts : g.type ? typePoints(r.left) : speedPoints(r.left);
+  const ok = t === r.track, pts = !ok ? 0 : g.hard ? HARD[r.stage].pts : g.type ? typePoints(r.left) : g.lyric ? lyricPoints(r.left) : speedPoints(r.left);
   g.score += pts; g.log.push({ track: r.track, pts });
   for (const b of $('answers').children) {
     b.disabled = true;
@@ -866,6 +944,7 @@ function answer(t) {
   }
   $('play').hidden = true; $('more').hidden = true; $('guess').hidden = true; audio.loop = false; $('deck').classList.add('revealed');
   if (g.hard) { clearInterval(clip); $('bar').style.strokeDashoffset = 0; play(); } // po odpowiedzi leci cały fragment
+  if (g.lyric) { audio.src = r.track.preview; play(); }
   if (r.track.cover) { $('label').textContent = ''; $('label').style.backgroundImage = `url("${encodeURI(r.track.cover)}")`; }
   $('pts').textContent = `${g.score} pkt`; drawDots();
   if (ok && !matchMedia('(prefers-reduced-motion:reduce)').matches) $('pts').animate?.([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], 380);
@@ -973,7 +1052,7 @@ $('start').onclick = $('again').onclick = start;
 $('next').onclick = nextRound;
 $('longer').onclick = () => { if (r && !r.done && r.stage < HARD.length - 1) nextTry(''); };
 $('play').onclick = () => {
-  if (!r || r.done) return;
+  if (!r || r.done && !g.lyric) return;
   if (!r.ended) return play(true); // wznowienie po przerwaniu, np. przez telefon, nie zużywa powtórki
   if (r.replays > 0) { r.replays--; play(); }
 };
