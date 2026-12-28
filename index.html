@@ -74,6 +74,11 @@ legend{font-weight:700;margin-bottom:8px;padding:0}
 #after p{margin:0 0 12px}
 a{color:inherit}
 .score{color:var(--accent);font:800 clamp(84px,26vw,140px)/.95 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
+.tabs [aria-pressed=true]{border-color:var(--accent);background:var(--hover);font-weight:700}
+#modeTabs button{min-height:44px;padding:8px 14px;font-size:15px}
+#tables .me{background:var(--card)}
+#rank{width:100%;margin-top:10px}#rank:disabled{color:var(--soft)}
 #tables h3{margin:26px 0 8px;font-size:19px}
 #tables ol{list-style:none;margin:0;padding:0}
 #tables li{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:baseline;padding:10px 0;border-top:1px solid #40385a}
@@ -127,6 +132,8 @@ a{color:inherit}
 
 <section id="records" hidden>
   <h2>Rekordy</h2>
+  <div class="tabs" id="tabs"><button data-tab="mine">Moje</button><button data-tab="global">Globalne</button></div>
+  <div class="tabs" id="modeTabs" hidden><button data-mode="normal"></button><button data-mode="hard"></button></div>
   <div id="tables"></div>
   <button class="main" id="closeRecords">Wróć do menu</button>
 </section>
@@ -137,8 +144,10 @@ a{color:inherit}
   <p id="summary"></p>
   <div class="row"><button class="main" id="again">Zagraj jeszcze raz</button><button id="change">Zmień artystów</button></div>
   <div id="share">
-    <label for="nick">Grafika z wynikiem</label>
+    <label for="nick">Twój nick</label>
     <input id="nick" type="text" maxlength="20" autocomplete="nickname" placeholder="Wpisz swój nick">
+    <button id="rank">Dodaj do rankingu</button>
+    <p class="msg" id="rankMsg" role="status"></p>
     <img id="card" alt="Podgląd grafiki z wynikiem">
     <div class="row"><button id="send" hidden>Udostępnij</button><button id="save">Pobierz grafikę</button></div>
     <p class="msg" id="shareMsg" role="status"></p>
@@ -251,7 +260,7 @@ function addScore(m, entry) {
   store.set('scores_' + m, [...scores(m), entry].sort((a, b) => b.score - a.score).slice(0, KEEP));
 }
 const bestOf = m => scores(m)[0]?.score || 0;
-function renderRecords() {
+function renderMine() {
   $('tables').replaceChildren(...['normal', 'hard'].flatMap(m => {
     const list = scores(m), head = el('h3', `Tryb ${MODE_NAMES[m]}`);
     if (!list.length) return [head, el('p', 'Jeszcze pusto. Zagraj w tym trybie, żeby zapisać pierwszy wynik.', 'muted')];
@@ -264,6 +273,104 @@ function renderRecords() {
     return [head, ol];
   }));
 }
+
+// ---- Ranking globalny (Firebase) ----
+// Ten klucz jest z założenia jawny. Bazy pilnują reguły z pliku firestore.rules.
+const FB = { key: 'AIzaSyBkKn-FeQ6YMUdecVGpBdKKXU2iWOzd7Qw', project: 'zgadnij-piosenke-1a4ed' };
+const FB_DOCS = `projects/${FB.project}/databases/(default)/documents`, FB_URL = 'https://firestore.googleapis.com/v1/' + FB_DOCS;
+const TOP = 50;
+async function api(url, body, token, form) {
+  const res = await fetch(url, {
+    method: body ? 'POST' : 'GET', signal: AbortSignal.timeout?.(12000),
+    headers: { ...(body && { 'Content-Type': form ? 'application/x-www-form-urlencoded' : 'application/json' }), ...(token && { Authorization: 'Bearer ' + token }) },
+    body: body ? (form ? new URLSearchParams(body) : JSON.stringify(body)) : undefined });
+  if (!res.ok) throw Object.assign(new Error('http ' + res.status), { status: res.status });
+  return res.json();
+}
+// Anonimowe konto tworzy się dopiero przy pierwszym dodaniu wyniku.
+let session = null;
+async function signIn() {
+  if (session && session.until > Date.now()) return session;
+  const saved = store.get('player', null); let d = null;
+  if (saved?.refresh) {
+    try {
+      const t = await api('https://securetoken.googleapis.com/v1/token?key=' + FB.key, { grant_type: 'refresh_token', refresh_token: saved.refresh }, null, true);
+      d = { uid: t.user_id, token: t.id_token, refresh: t.refresh_token, sec: t.expires_in };
+    } catch (e) { if (e.status !== 400) throw e; } // 400: konto już nie istnieje, zakładamy nowe
+  }
+  if (!d) {
+    const t = await api('https://identitytoolkit.googleapis.com/v1/accounts:signUp?key=' + FB.key, { returnSecureToken: true });
+    d = { uid: t.localId, token: t.idToken, refresh: t.refreshToken, sec: t.expiresIn };
+  }
+  store.set('player', { uid: d.uid, refresh: d.refresh });
+  return session = { uid: d.uid, token: d.token, until: Date.now() + (d.sec - 120) * 1000 };
+}
+const parseDoc = d => {
+  const f = d.fields || {};
+  return { uid: d.name.split('/').pop(), nick: f.nick?.stringValue || '?', score: Number(f.score?.integerValue || 0), hits: Number(f.hits?.integerValue || 0),
+    total: Number(f.total?.integerValue || 0), artists: (f.artists?.arrayValue?.values || []).map(v => v.stringValue || ''), date: Date.parse(f.at?.timestampValue) || 0 };
+};
+const topCache = {};
+async function loadTop(m, fresh) {
+  const hit = topCache[m];
+  if (!fresh && hit && Date.now() - hit.at < 30e3) return hit.list;
+  const rows = await api(FB_URL + ':runQuery', { structuredQuery: { from: [{ collectionId: 'ranking_' + m }], orderBy: [{ field: { fieldPath: 'score' }, direction: 'DESCENDING' }], limit: TOP } });
+  const list = rows.filter(x => x.document).map(x => parseDoc(x.document)).sort((a, b) => b.score - a.score || a.date - b.date); // przy remisie wyżej jest ten, kto był pierwszy
+  topCache[m] = { list, at: Date.now() };
+  return list;
+}
+async function sendScore(m, e) {
+  const me = await signIn(), path = `/ranking_${m}/${me.uid}`;
+  const old = await api(FB_URL + path).then(parseDoc, err => { if (err.status === 404) return null; throw err; });
+  if (old && old.score >= e.score) return { kept: old.score };
+  const int = v => ({ integerValue: String(v) }), str = v => ({ stringValue: v });
+  await api(FB_URL + ':commit', { writes: [{
+    update: { name: FB_DOCS + path, fields: { nick: str(e.nick), score: int(e.score), hits: int(e.hits), total: int(e.total),
+      artists: { arrayValue: { values: e.artists.map(a => str(a.slice(0, 90))) } } } },
+    updateTransforms: [{ fieldPath: 'at', setToServerValue: 'REQUEST_TIME' }] }] }, me.token);
+  const place = await loadTop(m, true).then(l => l.findIndex(x => x.uid === me.uid) + 1, () => 0);
+  return { place };
+}
+function resetRank() {
+  $('rank').hidden = !g.score; $('rank').disabled = false; $('rank').textContent = 'Dodaj do rankingu'; $('rankMsg').textContent = '';
+}
+$('rank').onclick = async () => {
+  const game = g, m = g.hard ? 'hard' : 'normal', nick = $('nick').value.trim();
+  if (!nick) { $('rankMsg').textContent = 'Najpierw wpisz nick.'; $('nick').focus(); return; }
+  $('rank').disabled = true; $('rankMsg').textContent = 'Wysyłam…';
+  try {
+    const res = await sendScore(m, { nick, score: g.score, hits: g.log.filter(x => x.pts).length, total: g.log.length, artists: g.artists });
+    if (game !== g) return;
+    $('rank').textContent = res.kept ? 'Dodaj do rankingu' : 'Dodano do rankingu';
+    $('rankMsg').textContent = res.kept ? `W rankingu masz już wynik ${res.kept} pkt. Zostaje lepszy.` : res.place ? `Jesteś na ${res.place}. miejscu (tryb ${MODE_NAMES[m]}).` : 'Wynik zapisany.';
+  } catch {
+    if (game !== g) return;
+    $('rank').disabled = false; $('rankMsg').textContent = 'Nie udało się dodać wyniku. Sprawdź internet i spróbuj ponownie.';
+  }
+};
+let tab = 'mine', tabMode = 'normal', tabNo = 0;
+function renderRecords() {
+  const no = ++tabNo;
+  for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
+  for (const b of $('modeTabs').children) { b.textContent = MODE_NAMES[b.dataset.mode]; b.setAttribute('aria-pressed', b.dataset.mode === tabMode); }
+  $('modeTabs').hidden = tab === 'mine';
+  if (tab === 'mine') return renderMine();
+  $('tables').replaceChildren(el('p', 'Wczytuję ranking…', 'muted'));
+  loadTop(tabMode).then(list => {
+    if (no !== tabNo) return;
+    if (!list.length) return $('tables').replaceChildren(el('p', 'Jeszcze nikogo tu nie ma. Dodaj swój wynik po skończonej grze.', 'muted'));
+    const uid = store.get('player', null)?.uid, ol = el('ol');
+    ol.append(...list.map((e, i) => {
+      const li = el('li', null, e.uid === uid ? 'me' : ''), d = el('div', e.nick + (e.uid === uid ? ' (Ty)' : ''));
+      d.append(el('small', e.artists.join(', ')), el('small', `${new Date(e.date).toLocaleDateString('pl-PL')}, odgadnięte ${e.hits} z ${e.total}`));
+      li.append(el('i', `${i + 1}.`), d, el('b', e.score)); return li;
+    }));
+    $('tables').replaceChildren(ol);
+  }, () => { if (no === tabNo) $('tables').replaceChildren(el('p', 'Nie udało się wczytać rankingu. Sprawdź internet i stuknij „Globalne” jeszcze raz.', 'muted')); });
+}
+for (const b of $('tabs').children) b.onclick = () => { tab = b.dataset.tab; renderRecords(); };
+for (const b of $('modeTabs').children) b.onclick = () => { tabMode = b.dataset.mode; renderRecords(); };
+
 for (const i of document.querySelectorAll('[name=mode]')) {
   i.nextElementSibling.querySelector('b').textContent = MODE_NAMES[i.value];
   i.checked = i.value === mode;
@@ -443,7 +550,7 @@ function finish() {
     if (/^https:/.test(track.link)) { a.href = track.link; a.target = '_blank'; a.rel = 'noopener'; }
     d.append(a, el('small', track.artist)); li.append(img, d, el('b', pts ? '+' + pts : '0')); return li;
   }));
-  $('shareMsg').textContent = ''; drawCard();
+  $('shareMsg').textContent = ''; resetRank(); drawCard();
   renderHome(); show('end');
 }
 
@@ -521,7 +628,7 @@ $('play').onclick = () => {
 };
 $('quit').onclick = () => { stop(); renderHome(); show('home'); };
 $('change').onclick = $('closeRecords').onclick = () => { show('home'); checkUpdate(); };
-$('openRecords').onclick = () => { renderRecords(); show('records'); };
+$('openRecords').onclick = () => { tabMode = mode; renderRecords(); show('records'); };
 addEventListener('keydown', e => {
   if ($('game').hidden || !r || r.done || e.ctrlKey || e.metaKey || e.altKey) return;
   const b = $('answers').children[e.key - 1]; if (b && !b.disabled) b.click();

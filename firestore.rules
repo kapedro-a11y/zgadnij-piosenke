@@ -1,0 +1,37 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Wspólne warunki dla każdego wpisu w rankingu
+    function valid(d, maxPts, minPts) {
+      return d.keys().hasOnly(['nick', 'score', 'hits', 'total', 'artists', 'at'])
+        && d.keys().hasAll(['nick', 'score', 'hits', 'total', 'artists', 'at'])
+        && d.nick is string && d.nick.size() <= 20 && d.nick.trim().size() > 0
+        && d.total is int && d.total >= 1 && d.total <= 10
+        && d.hits is int && d.hits >= 1 && d.hits <= d.total
+        && d.score is int && d.score >= d.hits * minPts && d.score <= d.hits * maxPts
+        && d.artists is list && d.artists.size() >= 1 && d.artists.size() <= 8
+        && d.artists.join('').size() <= 800
+        && d.at == request.time;
+    }
+    // Każdy gracz ma jeden wpis i może zmienić go tylko na lepszy
+    function mine(uid) {
+      return request.auth != null && request.auth.uid == uid;
+    }
+    match /ranking_normal/{uid} {
+      allow get: if true;
+      allow list: if request.query.limit <= 50;
+      allow create: if mine(uid) && valid(request.resource.data, 100, 10);
+      allow update: if mine(uid) && valid(request.resource.data, 100, 10)
+        && request.resource.data.score > resource.data.score;
+      allow delete: if mine(uid);
+    }
+    match /ranking_hard/{uid} {
+      allow get: if true;
+      allow list: if request.query.limit <= 50;
+      allow create: if mine(uid) && valid(request.resource.data, 1000, 300);
+      allow update: if mine(uid) && valid(request.resource.data, 1000, 300)
+        && request.resource.data.score > resource.data.score;
+      allow delete: if mine(uid);
+    }
+  }
+}
