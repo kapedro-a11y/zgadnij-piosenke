@@ -94,8 +94,8 @@ a{color:inherit}
   <div id="results"></div>
   <div id="picked"></div>
   <fieldset><legend>Tryb gry</legend><div class="modes">
-    <label><input type="radio" name="mode" value="normal"><span>Normalny<small>15 sekund na odpowiedź</small></span></label>
-    <label><input type="radio" name="mode" value="hard"><span>Trudny<small>1 sekunda piosenki, 3 próby</small></span></label>
+    <label><input type="radio" name="mode" value="normal"><span><b></b><small>15 sekund na odpowiedź</small></span></label>
+    <label><input type="radio" name="mode" value="hard"><span><b></b><small>1 sekunda piosenki, 3 próby</small></span></label>
   </div></fieldset>
   <button class="main" id="start" disabled>Graj</button>
   <p id="best" class="muted"></p>
@@ -126,10 +126,11 @@ a{color:inherit}
 'use strict';
 // ---- Ustawienia gry ----
 const ROUNDS = 10, SECONDS = 15, MAX_ARTISTS = 8, COUNTRY = 'PL';
+const MODE_NAMES = { normal: 'Normalny', hard: 'Sekunda' }; // nazwy trybów widoczne w grze
 // Tryb normalny: 1 = punkty spadają równo, więcej = szybszy spadek w pierwszych sekundach.
 const SPEED = 2;
 const speedPoints = left => 10 + Math.round(90 * (Math.max(0, left) / SECONDS) ** SPEED);
-// Tryb trudny: długość fragmentu i punkty w kolejnych próbach.
+// Tryb „Sekunda”: długość fragmentu i punkty w kolejnych próbach.
 const HARD = [{ sec: 1, pts: 1000 }, { sec: 3, pts: 600 }, { sec: 8, pts: 300 }];
 const HARD_FROM = 3; // pomijamy początek nagrania, bo bywa wyciszony
 
@@ -221,6 +222,7 @@ const bestKey = m => m === 'hard' ? 'best_hard' : 'best_100'; // osobny rekord d
 // Dawny rekord był liczony do 1000 pkt za rundę, teraz jest do 100.
 if (store.get('best_100', null) === null && store.get('best', 0)) store.set('best_100', Math.round(store.get('best', 0) / 10));
 for (const i of document.querySelectorAll('[name=mode]')) {
+  i.nextElementSibling.querySelector('b').textContent = MODE_NAMES[i.value];
   i.checked = i.value === mode;
   i.onchange = () => { mode = i.value; store.set('mode', mode); renderHome(); };
 }
@@ -233,7 +235,7 @@ function renderHome() {
   }));
   $('start').disabled = !picked.length;
   const best = store.get(bestKey(mode), 0);
-  $('best').textContent = best ? `Twój rekord (tryb ${mode === 'hard' ? 'trudny' : 'normalny'}): ${best} pkt` : '';
+  $('best').textContent = best ? `Twój rekord (tryb ${MODE_NAMES[mode]}): ${best} pkt` : '';
 }
 function savePicked() { store.set('artists', picked); renderHome(); }
 let searchNo = 0, timer;
@@ -388,7 +390,7 @@ function finish() {
   if (rec) store.set(bestKey(g.hard ? 'hard' : 'normal'), g.score);
   $('endTitle').textContent = rec ? 'Nowy rekord!' : 'Twój wynik';
   $('final').textContent = g.score;
-  $('summary').textContent = `Tryb ${g.hard ? 'trudny' : 'normalny'}. Odgadnięte: ${g.log.filter(x => x.pts).length} z ${g.log.length}. ${rec ? '' : `Rekord: ${best} pkt.`}`;
+  $('summary').textContent = `Tryb ${MODE_NAMES[g.hard ? 'hard' : 'normal']}. Odgadnięte: ${g.log.filter(x => x.pts).length} z ${g.log.length}. ${rec ? '' : `Rekord: ${best} pkt.`}`;
   $('list').replaceChildren(...g.log.map(({ track, pts }) => {
     const li = el('li'), img = el('img'), d = el('div'), a = el('a', track.title);
     img.alt = ''; if (track.cover) img.src = track.cover;
