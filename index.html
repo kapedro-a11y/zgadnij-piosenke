@@ -34,6 +34,16 @@ input::placeholder{color:var(--soft)}
 #picked button{border-radius:99px;padding:8px 16px;font-weight:600;max-width:100%;overflow-wrap:anywhere}
 #form{display:flex;gap:8px}#form input{min-width:0;flex:1}
 #nojs{border:2px solid var(--pink);border-radius:10px;padding:12px 14px}
+fieldset{border:0;margin:0 0 16px;padding:0}
+legend{font-weight:700;margin-bottom:8px;padding:0}
+.modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.modes label{margin:0;position:relative}
+.modes input{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+.modes span{display:block;height:100%;border:2px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card)}
+.modes small{display:block;font-weight:400;color:var(--soft)}
+.modes input:checked+span{border-color:var(--accent);background:var(--hover)}
+.modes input:focus-visible+span{outline:3px solid var(--pink);outline-offset:3px}
+#more{margin-top:14px}#more p{margin:0 0 10px}#longer{width:100%}
 .msg{min-height:1.5em;margin:8px 0}
 .muted{color:var(--soft);font-size:14px}
 .top{display:flex;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums;font-weight:700}
@@ -80,6 +90,10 @@ a{color:inherit}
   <p class="msg" id="msg" role="status"></p>
   <div id="results"></div>
   <div id="picked"></div>
+  <fieldset><legend>Tryb gry</legend><div class="modes">
+    <label><input type="radio" name="mode" value="normal"><span>Normalny<small>15 sekund na odpowiedź</small></span></label>
+    <label><input type="radio" name="mode" value="hard"><span>Trudny<small>1 sekunda piosenki, 3 próby</small></span></label>
+  </div></fieldset>
   <button class="main" id="start" disabled>Graj</button>
   <p id="best" class="muted"></p>
   <p class="muted">Fragmenty i okładki: iTunes, zapasowo Deezer.</p>
@@ -93,6 +107,7 @@ a{color:inherit}
     <button id="play" hidden>▶ Odtwórz</button>
   </div>
   <div id="answers"></div>
+  <div id="more" hidden><p id="tryInfo" role="status"></p><button id="longer"></button></div>
   <div id="after" hidden><p id="verdict" role="status"></p><button class="main" id="next">Dalej</button></div>
 </section>
 
@@ -108,6 +123,9 @@ a{color:inherit}
 'use strict';
 // ---- Ustawienia gry ----
 const ROUNDS = 10, SECONDS = 15, MAX_ARTISTS = 8, COUNTRY = 'PL';
+// Tryb trudny: długość fragmentu i punkty w kolejnych próbach.
+const HARD = [{ sec: 1, pts: 1000 }, { sec: 3, pts: 600 }, { sec: 8, pts: 300 }];
+const HARD_FROM = 3; // pomijamy początek nagrania, bo bywa wyciszony
 
 const $ = id => document.getElementById(id);
 const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
@@ -192,6 +210,14 @@ function loadTracks(a) {
 
 // ---- Wybór artystów ----
 let picked = store.get('artists', []);
+let mode = store.get('mode', 'normal') === 'hard' ? 'hard' : 'normal';
+const bestKey = m => m === 'hard' ? 'best_hard' : 'best_100'; // osobny rekord dla każdego trybu
+// Dawny rekord był liczony do 1000 pkt za rundę, teraz jest do 100.
+if (store.get('best_100', null) === null && store.get('best', 0)) store.set('best_100', Math.round(store.get('best', 0) / 10));
+for (const i of document.querySelectorAll('[name=mode]')) {
+  i.checked = i.value === mode;
+  i.onchange = () => { mode = i.value; store.set('mode', mode); renderHome(); };
+}
 const show = id => { for (const s of ['home', 'game', 'end']) $(s).hidden = s !== id; scrollTo(0, 0); };
 function renderHome() {
   $('picked').replaceChildren(...picked.map(a => {
@@ -200,8 +226,8 @@ function renderHome() {
     return b;
   }));
   $('start').disabled = !picked.length;
-  const best = store.get('best', 0);
-  $('best').textContent = best ? `Twój rekord: ${best} pkt` : '';
+  const best = store.get(bestKey(mode), 0);
+  $('best').textContent = best ? `Twój rekord (tryb ${mode === 'hard' ? 'trudny' : 'normalny'}): ${best} pkt` : '';
 }
 function savePicked() { store.set('artists', picked); renderHome(); }
 let searchNo = 0, timer;
@@ -251,7 +277,7 @@ async function start() {
       $('msg').textContent = 'Za mało piosenek z fragmentami. Dodaj kolejnego artystę albo sprawdź internet.';
       return;
     }
-    g = { pool, queue: [...pool], total: Math.min(ROUNDS, pool.length), score: 0, log: [] };
+    g = { hard: mode === 'hard', pool, queue: [...pool], total: Math.min(ROUNDS, pool.length), score: 0, log: [] };
     show('game'); nextRound();
   } finally { $('start').textContent = 'Graj'; renderHome(); $('again').disabled = false; }
 }
@@ -260,26 +286,35 @@ function nextRound() {
   if (!track || g.log.length >= g.total) return finish();
   const others = shuffle(g.pool.filter(t => t !== track));
   const wrong = [...others.filter(t => t.artist === track.artist), ...others.filter(t => t.artist !== track.artist)].slice(0, 3);
-  r = { track, done: false, left: SECONDS, last: 0 };
+  r = { track, done: false, left: SECONDS, last: 0, stage: 0, from: null };
   $('round').textContent = `Runda ${g.log.length + 1} z ${g.total}`;
   $('pts').textContent = `${g.score} pkt`;
-  $('after').hidden = true; $('play').hidden = true;
+  $('after').hidden = true; $('play').hidden = true; $('more').hidden = true;
+  $('play').textContent = '▶ Odtwórz';
   $('deck').className = 'deck'; $('label').textContent = '?'; $('label').style.backgroundImage = '';
   $('bar').style.strokeDashoffset = 0;
   $('answers').replaceChildren(...shuffle([track, ...wrong]).map((t, i) => {
     const b = el('button'); b.append(el('i', i + 1), el('span', t.title));
-    b.track = t; b.disabled = true; b.onclick = () => answer(t); return b;
+    b.track = t; b.disabled = true; b.onclick = () => choose(t); return b;
   }));
-  audio.src = track.preview; play();
+  audio.src = track.preview + (g.hard ? '#t=' + HARD_FROM : ''); play();
 }
 function play() {
   const mine = r;
   $('play').hidden = true;
+  if (g.hard && r.from !== null) audio.currentTime = r.from; // fragment zawsze od tego samego miejsca
   audio.play().catch(e => { if (mine === r && !r.done && e.name === 'NotAllowedError') $('play').hidden = false; });
 }
 audio.onplaying = () => {
   if (!r) return; $('deck').classList.add('playing');
-  if (!r.done) { for (const b of $('answers').children) b.disabled = false; r.last = performance.now(); requestAnimationFrame(tick); }
+  if (g.hard && !r.done) {
+    if (r.from === null) {
+      r.from = audio.currentTime;
+      for (const b of $('answers').children) b.disabled = false;
+      showTry();
+    }
+    clearInterval(clip); clip = setInterval(clipTick, 15);
+  } else if (!r.done) { for (const b of $('answers').children) b.disabled = false; r.last = performance.now(); requestAnimationFrame(tick); }
 };
 audio.onwaiting = () => $('deck').classList.remove('playing');
 audio.onpause = () => { $('deck').classList.remove('playing'); if (r && !r.done && !audio.error && audio.currentTime > 0) $('play').hidden = false; };
@@ -288,6 +323,28 @@ audio.onerror = () => { // zepsuty fragment: bierzemy następną piosenkę
   if (!g.queue.length) g.total = g.log.length;
   nextRound();
 };
+let clip = 0;
+function clipTick() { // zatrzymuje muzykę po dozwolonej liczbie sekund
+  if (!r || r.done || audio.paused) return clearInterval(clip);
+  const part = (audio.currentTime - r.from) / HARD[r.stage].sec;
+  $('bar').style.strokeDashoffset = 100 * Math.min(1, Math.max(0, part));
+  if (part >= 1) { clearInterval(clip); $('play').textContent = '↻ Jeszcze raz'; audio.pause(); }
+}
+function showTry(prefix = '') {
+  const now = HARD[r.stage], next = HARD[r.stage + 1];
+  $('tryInfo').textContent = `${prefix}Próba ${r.stage + 1} z ${HARD.length}: ${now.sec} s, do zdobycia ${now.pts} pkt.`;
+  $('longer').hidden = !next;
+  if (next) $('longer').textContent = `Nie wiem, daj ${next.sec} s (za ${next.pts} pkt)`;
+  $('more').hidden = false;
+}
+function nextTry(prefix) { r.stage++; showTry(prefix); play(); }
+function choose(t) {
+  if (!r || r.done) return;
+  if (!g.hard || t === r.track || r.stage === HARD.length - 1) return answer(t);
+  const b = [...$('answers').children].find(b => b.track === t);
+  b.className = 'bad'; b.disabled = true;
+  nextTry('Pudło. ');
+}
 let raf = 0;
 function tick() {
   cancelAnimationFrame(raf);
@@ -302,13 +359,14 @@ function tick() {
 function answer(t) {
   if (!r || r.done) return;
   r.done = true;
-  const ok = t === r.track, pts = ok ? 100 + Math.round(900 * Math.max(0, r.left) / SECONDS) : 0;
+  const ok = t === r.track, pts = !ok ? 0 : g.hard ? HARD[r.stage].pts : 10 + Math.round(90 * Math.max(0, r.left) / SECONDS);
   g.score += pts; g.log.push({ track: r.track, pts });
   for (const b of $('answers').children) {
     b.disabled = true;
     if (b.track === r.track) b.className = 'ok'; else if (b.track === t) b.className = 'bad';
   }
-  $('play').hidden = true; $('deck').classList.add('revealed');
+  $('play').hidden = true; $('more').hidden = true; $('deck').classList.add('revealed');
+  if (g.hard) { clearInterval(clip); $('bar').style.strokeDashoffset = 0; play(); } // po odpowiedzi leci cały fragment
   if (r.track.cover) { $('label').textContent = ''; $('label').style.backgroundImage = `url("${encodeURI(r.track.cover)}")`; }
   $('pts').textContent = `${g.score} pkt`;
   $('verdict').textContent = `${ok ? `Dobrze! +${pts} pkt.` : t ? 'Pudło.' : 'Koniec czasu.'} ${r.track.artist}, „${r.track.title}”`;
@@ -320,11 +378,11 @@ function stop() { r = null; audio.pause(); }
 function finish() {
   stop();
   if (!g.log.length) { show('home'); $('msg').textContent = 'Nie udało się odtworzyć fragmentów. Spróbuj ponownie za chwilę.'; cache.clear(); return; }
-  const best = store.get('best', 0), rec = g.score > best;
-  if (rec) store.set('best', g.score);
+  const best = store.get(bestKey(g.hard ? 'hard' : 'normal'), 0), rec = g.score > best;
+  if (rec) store.set(bestKey(g.hard ? 'hard' : 'normal'), g.score);
   $('endTitle').textContent = rec ? 'Nowy rekord!' : 'Twój wynik';
   $('final').textContent = g.score;
-  $('summary').textContent = `Odgadnięte: ${g.log.filter(x => x.pts).length} z ${g.log.length}. ${rec ? '' : `Rekord: ${best} pkt.`}`;
+  $('summary').textContent = `Tryb ${g.hard ? 'trudny' : 'normalny'}. Odgadnięte: ${g.log.filter(x => x.pts).length} z ${g.log.length}. ${rec ? '' : `Rekord: ${best} pkt.`}`;
   $('list').replaceChildren(...g.log.map(({ track, pts }) => {
     const li = el('li'), img = el('img'), d = el('div'), a = el('a', track.title);
     img.alt = ''; if (track.cover) img.src = track.cover;
@@ -335,6 +393,7 @@ function finish() {
 }
 $('start').onclick = $('again').onclick = start;
 $('next').onclick = nextRound;
+$('longer').onclick = () => { if (r && !r.done && r.stage < HARD.length - 1) nextTry(''); };
 $('play').onclick = play;
 $('quit').onclick = () => { stop(); renderHome(); show('home'); };
 $('change').onclick = () => show('home');
