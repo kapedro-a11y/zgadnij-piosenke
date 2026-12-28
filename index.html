@@ -174,7 +174,9 @@ const MODE_NAMES = { normal: 'Normalny', hard: 'Sekunda', type: 'Z pamięci' }; 
 // Tryb normalny: 1 = punkty spadają równo, więcej = szybszy spadek w pierwszych sekundach.
 const SPEED = 2;
 const speedPoints = left => 10 + Math.round(90 * (Math.max(0, left) / SECONDS) ** SPEED);
-const TYPE_SECONDS = 30; // Tryb „Z pamięci”: punkty spadają równo, bo pisanie też zajmuje czas
+// Tryb „Z pamięci”: pisanie zajmuje czas, więc na początku jest pełna pula, a potem punkty spadają powoli.
+const TYPE_SECONDS = 30, TYPE_GRACE = 5;
+const typePoints = left => 10 + Math.round(90 * Math.min(1, Math.max(0, left) / (TYPE_SECONDS - TYPE_GRACE)));
 // Tryb „Sekunda”: długość fragmentu i punkty w kolejnych próbach.
 const HARD = [{ sec: 1, pts: 1000 }, { sec: 3, pts: 600 }, { sec: 8, pts: 300 }];
 const REPLAYS = 3; // tyle razy w jednej rundzie można ponownie odsłuchać fragment
@@ -574,7 +576,7 @@ function tick() {
 function answer(t) {
   if (!r || r.done) return;
   r.done = true;
-  const ok = t === r.track, pts = !ok ? 0 : g.hard ? HARD[r.stage].pts : g.type ? 10 + Math.round(90 * Math.max(0, r.left) / TYPE_SECONDS) : speedPoints(r.left);
+  const ok = t === r.track, pts = !ok ? 0 : g.hard ? HARD[r.stage].pts : g.type ? typePoints(r.left) : speedPoints(r.left);
   g.score += pts; g.log.push({ track: r.track, pts });
   for (const b of $('answers').children) {
     b.disabled = true;
