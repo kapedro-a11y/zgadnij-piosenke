@@ -430,13 +430,11 @@ function drawCard() {
   circle(178, '#d92e66');
   x.fillStyle = '#fff'; const px = fit(String(g.score), 170, 300); x.fillText(g.score, W / 2, 480 + px * .3);
   font(40, 700); x.fillText('pkt', W / 2, 480 + px * .3 + 52);
-  let y = 915; const nick = $('nick').value.trim();
-  if (nick) { x.fillStyle = '#ffcf33'; fit(nick, 88, W - 2 * M); x.fillText(nick, W / 2, y); y += 66; }
-  x.fillStyle = '#f5f0e3'; font(42, 600);
-  x.fillText(`Tryb ${MODE_NAMES[g.hard ? 'hard' : 'normal']}, odgadnięte ${g.log.filter(t => t.pts).length} z ${g.log.length}`, W / 2, y);
-  // Artyści: zmniejszamy napis, aż zmieszczą się wszyscy.
-  const top = y + 50, room = 1255 - top; let size = 54, lines;
-  for (; ; size -= 2) {
+  // Napisy pod płytą tworzą jeden blok, wyśrodkowany między płytą a linkiem.
+  const nick = $('nick').value.trim(), TOP = 832, BOTTOM = 1262;
+  const nickH = nick ? 100 : 0, modeH = 52, labelH = 50; let gap = 42;
+  const room = BOTTOM - TOP - nickH - modeH - gap - labelH; let size = 80, lines;
+  for (; ; size -= 2) { // zmniejszamy nazwy, aż zmieszczą się wszyscy artyści
     font(size, 700); lines = [''];
     g.artists.forEach((a, i) => {
       const word = a + (i < g.artists.length - 1 ? ',' : ''), last = lines.at(-1), t = last ? last + ' ' + word : word;
@@ -444,8 +442,17 @@ function drawCard() {
     });
     if (size <= 24 || (lines.length * size * 1.2 <= room && lines.every(l => x.measureText(l).width <= W - 2 * M))) break;
   }
-  const start = top + (room - lines.length * size * 1.2) / 2 + size * .9;
-  lines.forEach((l, i) => x.fillText(l, W / 2, start + i * size * 1.2, W - 2 * M));
+  const spare = Math.max(0, room - lines.length * size * 1.2);
+  gap += Math.min(24, spare / 4);
+  let y = TOP + (spare - Math.min(24, spare / 4)) / 2;
+  if (nick) { x.fillStyle = '#ffcf33'; fit(nick, 88, W - 2 * M); x.fillText(nick, W / 2, y + 74); y += nickH; }
+  x.fillStyle = '#f5f0e3'; font(42, 600);
+  x.fillText(`Tryb ${MODE_NAMES[g.hard ? 'hard' : 'normal']}, odgadnięte ${g.log.filter(t => t.pts).length} z ${g.log.length}`, W / 2, y + 40);
+  y += modeH + gap;
+  x.fillStyle = '#aaa2bf'; font(38, 600); x.fillText(g.artists.length > 1 ? 'Artyści:' : 'Artysta:', W / 2, y + 36);
+  y += labelH;
+  x.fillStyle = '#f5f0e3'; font(size, 700);
+  lines.forEach((l, i) => x.fillText(l, W / 2, y + size * .95 + i * size * 1.2, W - 2 * M));
   if (location.protocol === 'https:') { x.fillStyle = '#aaa2bf'; font(32, 500); x.fillText(location.host + location.pathname.replace(/(index\.html)?$/, '').replace(/\/$/, ''), W / 2, 1305, W - 2 * M); }
   const n = ++cardNo, score = g.score;
   c.toBlob(b => {
