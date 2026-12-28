@@ -73,6 +73,7 @@ legend{font-weight:700;margin-bottom:8px;padding:0}
 #after p{margin:0 0 12px}
 a{color:inherit}
 .score{color:var(--accent);font:800 clamp(84px,26vw,140px)/.95 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#card{display:block;width:min(100%,320px);aspect-ratio:4/5;margin:14px auto;border-radius:10px;border:1px solid #40385a}
 #list{list-style:none;margin:22px 0;padding:0}
 #list li{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid #40385a}
 #list li>div{min-width:0;overflow-wrap:anywhere}
@@ -119,6 +120,13 @@ a{color:inherit}
   <div class="score" id="final"></div>
   <p id="summary"></p>
   <div class="row"><button class="main" id="again">Zagraj jeszcze raz</button><button id="change">Zmień artystów</button></div>
+  <div id="share">
+    <label for="nick">Grafika z wynikiem</label>
+    <input id="nick" type="text" maxlength="20" autocomplete="nickname" placeholder="Wpisz swój nick">
+    <img id="card" alt="Podgląd grafiki z wynikiem">
+    <div class="row"><button id="send" hidden>Udostępnij</button><button id="save">Pobierz grafikę</button></div>
+    <p class="msg" id="shareMsg" role="status"></p>
+  </div>
   <ul id="list"></ul>
 </section>
 </main>
@@ -285,7 +293,7 @@ async function start() {
       $('msg').textContent = 'Za mało piosenek z fragmentami. Dodaj kolejnego artystę albo sprawdź internet.';
       return;
     }
-    g = { hard: mode === 'hard', pool, queue: [...pool], total: Math.min(ROUNDS, pool.length), score: 0, log: [] };
+    g = { hard: mode === 'hard', artists: picked.map(a => a.name), pool, queue: [...pool], total: Math.min(ROUNDS, pool.length), score: 0, log: [] };
     show('game'); nextRound();
   } finally { $('start').textContent = 'Graj'; renderHome(); $('again').disabled = false; }
 }
@@ -397,8 +405,67 @@ function finish() {
     if (/^https:/.test(track.link)) { a.href = track.link; a.target = '_blank'; a.rel = 'noopener'; }
     d.append(a, el('small', track.artist)); li.append(img, d, el('b', pts ? '+' + pts : '0')); return li;
   }));
+  $('shareMsg').textContent = ''; drawCard();
   renderHome(); show('end');
 }
+
+// ---- Grafika z wynikiem ----
+const CARD_FONT = '"Avenir Next Condensed","Arial Narrow","Roboto Condensed",Impact,sans-serif';
+let card = null, cardNo = 0; // gotowy plik czeka, bo iPhone pozwala udostępniać tylko od razu po dotknięciu
+function drawCard() {
+  const W = 1080, H = 1350, M = 80, c = document.createElement('canvas'), x = c.getContext('2d');
+  c.width = W; c.height = H;
+  const font = (px, w = 800) => x.font = `${w} ${px}px ${CARD_FONT}`;
+  const fit = (t, px, max, w) => { font(px, w); while (px > 24 && x.measureText(t).width > max) font(px -= 2, w); return px; };
+  const circle = (rad, fill, stroke, lw) => { x.beginPath(); x.arc(W / 2, 480, rad, 0, 7); if (fill) { x.fillStyle = fill; x.fill(); } if (stroke) { x.strokeStyle = stroke; x.lineWidth = lw; x.stroke(); } };
+  x.fillStyle = '#14111d'; x.fillRect(0, 0, W, H);
+  x.textAlign = 'center'; x.textBaseline = 'alphabetic';
+  x.fillStyle = '#f5f0e3'; font(64); x.fillText('Zgadnij piosenkę', W / 2, 118);
+  // Płyta: żółty łuk pokazuje, jaką część wszystkich punktów udało się zdobyć.
+  circle(300, '#08070c');
+  for (let q = 190; q < 295; q += 11) circle(q, null, '#2b2540', 2);
+  circle(318, null, '#332c48', 20);
+  const part = Math.min(1, g.score / (g.log.length * (g.hard ? HARD[0].pts : 100)));
+  if (part) { x.beginPath(); x.arc(W / 2, 480, 318, -Math.PI / 2, -Math.PI / 2 + part * 2 * Math.PI); x.strokeStyle = '#ffcf33'; x.lineWidth = 20; x.stroke(); }
+  circle(178, '#d92e66');
+  x.fillStyle = '#fff'; const px = fit(String(g.score), 170, 300); x.fillText(g.score, W / 2, 480 + px * .3);
+  font(40, 700); x.fillText('pkt', W / 2, 480 + px * .3 + 52);
+  let y = 915; const nick = $('nick').value.trim();
+  if (nick) { x.fillStyle = '#ffcf33'; fit(nick, 88, W - 2 * M); x.fillText(nick, W / 2, y); y += 66; }
+  x.fillStyle = '#f5f0e3'; font(42, 600);
+  x.fillText(`Tryb ${MODE_NAMES[g.hard ? 'hard' : 'normal']}, odgadnięte ${g.log.filter(t => t.pts).length} z ${g.log.length}`, W / 2, y);
+  // Artyści: zmniejszamy napis, aż zmieszczą się wszyscy.
+  const top = y + 50, room = 1255 - top; let size = 54, lines;
+  for (; ; size -= 2) {
+    font(size, 700); lines = [''];
+    g.artists.forEach((a, i) => {
+      const word = a + (i < g.artists.length - 1 ? ',' : ''), last = lines.at(-1), t = last ? last + ' ' + word : word;
+      if (last && x.measureText(t).width > W - 2 * M) lines.push(word); else lines[lines.length - 1] = t;
+    });
+    if (size <= 24 || (lines.length * size * 1.2 <= room && lines.every(l => x.measureText(l).width <= W - 2 * M))) break;
+  }
+  const start = top + (room - lines.length * size * 1.2) / 2 + size * .9;
+  lines.forEach((l, i) => x.fillText(l, W / 2, start + i * size * 1.2, W - 2 * M));
+  if (location.protocol === 'https:') { x.fillStyle = '#aaa2bf'; font(32, 500); x.fillText(location.host + location.pathname.replace(/(index\.html)?$/, '').replace(/\/$/, ''), W / 2, 1305, W - 2 * M); }
+  const n = ++cardNo, score = g.score;
+  c.toBlob(b => {
+    if (!b || n !== cardNo) return;
+    card = new File([b], `zgadnij-piosenke-${score}.png`, { type: 'image/png' });
+    URL.revokeObjectURL($('card').src); $('card').src = URL.createObjectURL(b);
+    $('send').hidden = !navigator.canShare?.({ files: [card] });
+  }, 'image/png');
+}
+$('nick').value = store.get('nick', '');
+$('nick').oninput = () => { store.set('nick', $('nick').value.trim()); drawCard(); };
+$('send').onclick = async () => {
+  try { await navigator.share({ files: [card] }); }
+  catch (e) { if (e.name !== 'AbortError') $('shareMsg').textContent = 'Nie udało się udostępnić. Przytrzymaj grafikę palcem, żeby ją zapisać.'; }
+};
+$('save').onclick = () => {
+  if (!card) return;
+  const a = el('a'); a.href = $('card').src; a.download = card.name; document.body.append(a); a.click(); a.remove();
+  $('shareMsg').textContent = 'Jeśli plik się nie pobrał, przytrzymaj grafikę palcem i zapisz ją w zdjęciach.';
+};
 $('start').onclick = $('again').onclick = start;
 $('next').onclick = nextRound;
 $('longer').onclick = () => { if (r && !r.done && r.stage < HARD.length - 1) nextTry(''); };
