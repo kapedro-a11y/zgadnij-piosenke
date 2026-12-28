@@ -1,0 +1,350 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="theme-color" content="#14111d">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Zgadnij piosenkę</title>
+<style>
+:root{color-scheme:dark;--bg:#14111d;--ink:#f5f0e3;--card:#241f33;--hover:#332c48;--line:#756b94;--accent:#ffcf33;--pink:#f0457d;--ok:#0b7a4b;--bad:#b3261e;--soft:#aaa2bf;
+ --display:"Avenir Next Condensed","Arial Narrow","Roboto Condensed",Impact,sans-serif}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font:17px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+main{max-width:560px;margin:0 auto;padding:28px 18px 40px}
+h1,h2{font-family:var(--display);font-weight:800;line-height:1;margin:0;text-wrap:balance}
+h1{font-size:clamp(46px,14vw,76px);letter-spacing:-.02em}
+h2{font-size:32px}
+p{margin:12px 0}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer;border:2px solid var(--line);background:var(--card);border-radius:10px;padding:12px 16px;min-height:48px}
+button:hover:not(:disabled){background:var(--hover)}
+button:disabled{cursor:default}
+:focus-visible{outline:3px solid var(--pink);outline-offset:3px}
+.main{background:var(--accent);border-color:var(--accent);color:#14111d;font-weight:700;width:100%;font-size:19px;min-height:56px}
+.main:hover:not(:disabled){background:#ffde70}
+.main:disabled{opacity:.45}
+label{display:block;font-weight:700;margin:26px 0 8px}
+input{width:100%;border:2px solid var(--line);border-radius:10px;background:var(--card);padding:13px 14px}
+input::placeholder{color:var(--soft)}
+#results{display:grid;margin-top:8px;border-radius:10px;overflow:hidden}
+#results button{border:0;border-bottom:1px solid #40385a;border-radius:0;text-align:left;display:flex;justify-content:space-between;gap:12px}
+#results small{color:var(--soft)}
+#picked{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 22px}
+#picked button{border-radius:99px;padding:8px 16px;font-weight:600;max-width:100%;overflow-wrap:anywhere}
+#form{display:flex;gap:8px}#form input{min-width:0;flex:1}
+#nojs{border:2px solid var(--pink);border-radius:10px;padding:12px 14px}
+.msg{min-height:1.5em;margin:8px 0}
+.muted{color:var(--soft);font-size:14px}
+.top{display:flex;justify-content:space-between;align-items:center;font-variant-numeric:tabular-nums;font-weight:700}
+.quit{border:0;background:none;padding:8px 0;text-decoration:underline}
+.quit:hover:not(:disabled){background:none}
+.deck{position:relative;width:min(62vw,250px);aspect-ratio:1;margin:18px auto 22px}
+.ring{position:absolute;inset:-12px;width:calc(100% + 24px);height:calc(100% + 24px);transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:5}
+.ring .bar{stroke:var(--accent)}.ring .rail{stroke:#332c48}
+.disc{position:absolute;inset:0;border-radius:50%;background:repeating-radial-gradient(circle,#08070c 0 3px,#2b2540 3px 4px);display:grid;place-items:center;animation:spin 3s linear infinite paused}
+.playing .disc{animation-play-state:running}
+.label{width:42%;aspect-ratio:1;border-radius:50%;background:var(--pink) center/cover;display:grid;place-items:center;color:#fff;font:800 44px/1 var(--display);transition:width .3s}
+.revealed .label{width:76%}
+@keyframes spin{to{transform:rotate(360deg)}}
+#play{position:absolute;inset:0;margin:auto;width:max-content;height:52px;font-weight:700}
+#answers{display:grid;gap:10px}
+#answers button{text-align:left;display:flex;gap:12px;font-weight:600;overflow-wrap:anywhere}
+#answers i{font-style:normal;opacity:.6}
+#answers button:disabled:not(.ok,.bad){opacity:.6}
+#answers .ok,#answers .bad{color:#fff}
+#answers button.ok:disabled{background:var(--ok)}#answers button.bad:disabled{background:var(--bad)}
+#answers .ok i,#answers .bad i{opacity:1}
+#after{margin-top:16px}
+#after p{margin:0 0 12px}
+a{color:inherit}
+.score{color:var(--accent);font:800 clamp(84px,26vw,140px)/.95 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#list{list-style:none;margin:22px 0;padding:0}
+#list li{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid #40385a}
+#list li>div{min-width:0;overflow-wrap:anywhere}
+#list img{width:48px;height:48px;border-radius:5px;display:block;background:var(--card)}
+#list small{display:block}
+.row{display:grid;gap:10px}
+@media(prefers-reduced-motion:reduce){.disc{animation:none}.label{transition:none}}
+</style>
+</head>
+<body>
+<main>
+<section id="home">
+  <h1>Zgadnij piosenkę</h1>
+  <p>Wybierz artystów, posłuchaj fragmentu i wskaż tytuł. Szybsza odpowiedź to więcej punktów.</p>
+  <p id="nojs"><b>Gra nie działa w tym podglądzie.</b> Pobierz plik i otwórz go w przeglądarce, np. Chrome, Edge lub Firefox.</p>
+  <label for="q">Dodaj artystę</label>
+  <form id="form"><input id="q" type="search" autocomplete="off" placeholder="np. Dawid Podsiadło"><button>Szukaj</button></form>
+  <p class="msg" id="msg" role="status"></p>
+  <div id="results"></div>
+  <div id="picked"></div>
+  <button class="main" id="start" disabled>Graj</button>
+  <p id="best" class="muted"></p>
+  <p class="muted">Fragmenty i okładki: iTunes, zapasowo Deezer.</p>
+</section>
+
+<section id="game" hidden>
+  <div class="top"><span id="round"></span><span id="pts"></span><button class="quit" id="quit">Zakończ</button></div>
+  <div class="deck" id="deck">
+    <svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="rail" cx="50" cy="50" r="47"/><circle class="bar" id="bar" cx="50" cy="50" r="47" pathLength="100" stroke-dasharray="100"/></svg>
+    <div class="disc"><div class="label" id="label">?</div></div>
+    <button id="play" hidden>▶ Odtwórz</button>
+  </div>
+  <div id="answers"></div>
+  <div id="after" hidden><p id="verdict" role="status"></p><button class="main" id="next">Dalej</button></div>
+</section>
+
+<section id="end" hidden>
+  <h2 id="endTitle"></h2>
+  <div class="score" id="final"></div>
+  <p id="summary"></p>
+  <div class="row"><button class="main" id="again">Zagraj jeszcze raz</button><button id="change">Zmień artystów</button></div>
+  <ul id="list"></ul>
+</section>
+</main>
+<script>
+'use strict';
+// ---- Ustawienia gry ----
+const ROUNDS = 10, SECONDS = 15, MAX_ARTISTS = 8, COUNTRY = 'PL';
+
+const $ = id => document.getElementById(id);
+const el = (tag, text, cls) => { const e = document.createElement(tag); if (text != null) e.textContent = text; if (cls) e.className = cls; return e; };
+const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+const store = {
+  get(k, d) { try { return JSON.parse(localStorage.getItem('zp_' + k)) ?? d; } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('zp_' + k, JSON.stringify(v)); } catch {} }
+};
+
+// ---- Źródła muzyki ----
+// JSONP działa także po otwarciu pliku z dysku i nie wymaga serwera.
+let seq = 0;
+function jsonp(base, params) {
+  return new Promise((resolve, reject) => {
+    const name = '__zp' + (++seq), s = document.createElement('script');
+    const finish = (fn, v) => { clearTimeout(t); s.remove(); window[name] = () => {}; fn(v); };
+    const t = setTimeout(() => finish(reject, new Error('timeout')), 8000);
+    window[name] = d => d && !d.error ? finish(resolve, d) : finish(reject, new Error('api'));
+    s.onerror = () => finish(reject, new Error('network'));
+    s.src = base + '?' + new URLSearchParams({ ...params, callback: name });
+    document.head.append(s);
+  });
+}
+const sources = {
+  itunes: {
+    async search(q) {
+      const d = await jsonp('https://itunes.apple.com/search', { term: q, media: 'music', entity: 'musicArtist', attribute: 'artistTerm', limit: 6, country: COUNTRY });
+      return d.results.map(a => ({ src: 'itunes', id: a.artistId, name: a.artistName, info: a.primaryGenreName || '' }));
+    },
+    async tracks(id) {
+      const d = await jsonp('https://itunes.apple.com/lookup', { id, entity: 'song', limit: 100, country: COUNTRY });
+      return d.results.filter(t => t.wrapperType === 'track' && t.previewUrl).map(t => ({
+        title: t.trackName, artist: t.artistName, preview: t.previewUrl,
+        cover: (t.artworkUrl100 || '').replace('100x100', '400x400'), link: t.trackViewUrl }));
+    }
+  },
+  deezer: {
+    async search(q) {
+      const d = await jsonp('https://api.deezer.com/search/artist', { q, limit: 6, output: 'jsonp' });
+      return d.data.map(a => ({ src: 'deezer', id: a.id, name: a.name, info: '' }));
+    },
+    async tracks(id) {
+      const d = await jsonp(`https://api.deezer.com/artist/${id}/top`, { limit: 100, output: 'jsonp' });
+      return d.data.filter(t => t.preview).map(t => ({
+        title: t.title, artist: t.artist.name, preview: t.preview,
+        cover: t.album?.cover_medium || '', link: t.link }));
+    }
+  }
+};
+async function searchArtists(q) {
+  // Deezer rusza od razu po błędzie iTunes albo gdy iTunes milczy przez 2,5 s.
+  const it = sources.itunes.search(q);
+  const dz = Promise.race([it.then(() => new Promise(() => {}), () => {}), new Promise(ok => setTimeout(ok, 2500))]).then(() => sources.deezer.search(q));
+  dz.catch(() => {});
+  return Promise.any([it, dz]);
+}
+
+// Usuwa dopiski typu "(feat. X)" i "- Remastered", żeby ta sama piosenka nie trafiła do gry dwa razy.
+const cleanTitle = t => t.replace(/\s*[(\[][^)\]]*(feat|ft\.|with|remaster|version|edit|prod|deluxe|bonus|explicit|wersja)[^)\]]*[)\]]/gi, '')
+  .replace(/\s+-\s+[^-]*(remaster|version|edit|single|wersja)[^-]*$/i, '').trim() || t;
+const key = t => t.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') || t;
+const isVariant = t => /[(\[\-][^)\]]*\b(live|remix|karaoke|instrumental|acoustic|sped up|slowed|na żywo|mix|commentary)\b/i.test(t);
+function tidy(list) {
+  const seen = new Set();
+  return list.filter(t => !isVariant(t.title)).map(t => ({ ...t, title: cleanTitle(t.title) }))
+    .filter(t => !seen.has(key(t.title)) && seen.add(key(t.title)));
+}
+const cache = new Map(), CACHE_MS = 10 * 60e3; // linki do fragmentów wygasają
+function loadTracks(a) {
+  const k = a.src + a.id, hit = cache.get(k);
+  if (hit && Date.now() - hit.at < CACHE_MS) return hit.p;
+  const p = (async () => {
+    try { const t = tidy(await sources[a.src].tracks(a.id)); if (t.length) return t; } catch {}
+    const other = a.src === 'itunes' ? 'deezer' : 'itunes';
+    const same = (await sources[other].search(a.name)).find(x => key(x.name) === key(a.name));
+    return same ? tidy(await sources[other].tracks(same.id)) : [];
+  })();
+  cache.set(k, { p, at: Date.now() });
+  p.catch(() => cache.delete(k));
+  return p;
+}
+
+// ---- Wybór artystów ----
+let picked = store.get('artists', []);
+const show = id => { for (const s of ['home', 'game', 'end']) $(s).hidden = s !== id; scrollTo(0, 0); };
+function renderHome() {
+  $('picked').replaceChildren(...picked.map(a => {
+    const b = el('button', a.name + '  ×'); b.setAttribute('aria-label', 'Usuń: ' + a.name);
+    b.onclick = () => { picked = picked.filter(x => x !== a); savePicked(); };
+    return b;
+  }));
+  $('start').disabled = !picked.length;
+  const best = store.get('best', 0);
+  $('best').textContent = best ? `Twój rekord: ${best} pkt` : '';
+}
+function savePicked() { store.set('artists', picked); renderHome(); }
+let searchNo = 0, timer;
+function search(delay) {
+  clearTimeout(timer); const n = ++searchNo, q = $('q').value.trim();
+  $('msg').textContent = '';
+  if (q.length < 2) { $('results').replaceChildren(); if (!delay) $('msg').textContent = 'Wpisz co najmniej 2 litery.'; return; }
+  $('msg').textContent = 'Szukam…';
+  timer = setTimeout(async () => {
+    try {
+      const r = await searchArtists(q); if (n !== searchNo) return;
+      $('msg').textContent = r.length ? 'Kliknij artystę, żeby go dodać:' : 'Nie ma takiego artysty. Sprawdź pisownię.';
+      $('results').replaceChildren(...r.map(a => {
+        const b = el('button'); b.append(el('span', a.name), el('small', a.info)); b.onclick = () => add(a); return b;
+      }));
+    } catch {
+      if (n !== searchNo) return;
+      $('results').replaceChildren();
+      $('msg').textContent = 'Nie udało się połączyć z iTunes ani Deezerem. Sprawdź internet i wyłącz na chwilę blokadę reklam.';
+    }
+  }, delay);
+}
+$('q').oninput = () => search(450);
+$('form').onsubmit = e => { e.preventDefault(); search(0); };
+function add(a) {
+  $('q').value = ''; clearTimeout(timer); searchNo++; $('msg').textContent = `Dodano: ${a.name}`; $('results').replaceChildren(); $('q').focus();
+  if (picked.some(x => key(x.name) === key(a.name) && (x.src !== a.src || x.id === a.id))) return;
+  if (picked.length >= MAX_ARTISTS) { $('msg').textContent = `Możesz wybrać najwyżej ${MAX_ARTISTS} artystów.`; return; }
+  picked.push(a); savePicked(); loadTracks(a).catch(() => {});
+}
+
+// ---- Gra ----
+const audio = new Audio(); audio.preload = 'auto';
+let g = null, r = null;
+async function start() {
+  const btns = [$('start'), $('again')];
+  btns.forEach(b => b.disabled = true); $('start').textContent = 'Ładuję piosenki…';
+  try {
+    const res = await Promise.allSettled(picked.map(loadTracks));
+    // Po równo z każdego artysty, bez powtórzeń tytułów.
+    const piles = res.map(x => shuffle(x.status === 'fulfilled' ? x.value : [])), seen = new Set(), pool = [];
+    while (piles.some(p => p.length)) for (const pile of shuffle(piles)) {
+      const t = pile.pop(); if (t && !seen.has(key(t.title))) { seen.add(key(t.title)); pool.push(t); }
+    }
+    if (pool.length < 4) {
+      show('home');
+      $('msg').textContent = 'Za mało piosenek z fragmentami. Dodaj kolejnego artystę albo sprawdź internet.';
+      return;
+    }
+    g = { pool, queue: [...pool], total: Math.min(ROUNDS, pool.length), score: 0, log: [] };
+    show('game'); nextRound();
+  } finally { $('start').textContent = 'Graj'; renderHome(); $('again').disabled = false; }
+}
+function nextRound() {
+  const track = g.queue.shift();
+  if (!track || g.log.length >= g.total) return finish();
+  const others = shuffle(g.pool.filter(t => t !== track));
+  const wrong = [...others.filter(t => t.artist === track.artist), ...others.filter(t => t.artist !== track.artist)].slice(0, 3);
+  r = { track, done: false, left: SECONDS, last: 0 };
+  $('round').textContent = `Runda ${g.log.length + 1} z ${g.total}`;
+  $('pts').textContent = `${g.score} pkt`;
+  $('after').hidden = true; $('play').hidden = true;
+  $('deck').className = 'deck'; $('label').textContent = '?'; $('label').style.backgroundImage = '';
+  $('bar').style.strokeDashoffset = 0;
+  $('answers').replaceChildren(...shuffle([track, ...wrong]).map((t, i) => {
+    const b = el('button'); b.append(el('i', i + 1), el('span', t.title));
+    b.track = t; b.disabled = true; b.onclick = () => answer(t); return b;
+  }));
+  audio.src = track.preview; play();
+}
+function play() {
+  const mine = r;
+  $('play').hidden = true;
+  audio.play().catch(e => { if (mine === r && !r.done && e.name === 'NotAllowedError') $('play').hidden = false; });
+}
+audio.onplaying = () => {
+  if (!r) return; $('deck').classList.add('playing');
+  if (!r.done) { for (const b of $('answers').children) b.disabled = false; r.last = performance.now(); requestAnimationFrame(tick); }
+};
+audio.onwaiting = () => $('deck').classList.remove('playing');
+audio.onpause = () => { $('deck').classList.remove('playing'); if (r && !r.done && !audio.error && audio.currentTime > 0) $('play').hidden = false; };
+audio.onerror = () => { // zepsuty fragment: bierzemy następną piosenkę
+  if (!r || r.done) return;
+  if (!g.queue.length) g.total = g.log.length;
+  nextRound();
+};
+let raf = 0;
+function tick() {
+  cancelAnimationFrame(raf);
+  if (!r || r.done) return;
+  const now = performance.now();
+  if (!audio.paused && audio.readyState > 2) r.left -= (now - r.last) / 1000; // czas stoi, gdy muzyka się ładuje
+  r.last = now;
+  $('bar').style.strokeDashoffset = 100 * (1 - Math.max(0, r.left) / SECONDS);
+  if (r.left <= 0) return answer(null);
+  raf = requestAnimationFrame(tick);
+}
+function answer(t) {
+  if (!r || r.done) return;
+  r.done = true;
+  const ok = t === r.track, pts = ok ? 100 + Math.round(900 * Math.max(0, r.left) / SECONDS) : 0;
+  g.score += pts; g.log.push({ track: r.track, pts });
+  for (const b of $('answers').children) {
+    b.disabled = true;
+    if (b.track === r.track) b.className = 'ok'; else if (b.track === t) b.className = 'bad';
+  }
+  $('play').hidden = true; $('deck').classList.add('revealed');
+  if (r.track.cover) { $('label').textContent = ''; $('label').style.backgroundImage = `url("${encodeURI(r.track.cover)}")`; }
+  $('pts').textContent = `${g.score} pkt`;
+  $('verdict').textContent = `${ok ? `Dobrze! +${pts} pkt.` : t ? 'Pudło.' : 'Koniec czasu.'} ${r.track.artist}, „${r.track.title}”`;
+  $('next').textContent = g.log.length >= g.total ? 'Zobacz wynik' : 'Dalej';
+  $('after').hidden = false; $('next').focus({ preventScroll: true });
+  $('after').scrollIntoView({ block: 'nearest' });
+}
+function stop() { r = null; audio.pause(); }
+function finish() {
+  stop();
+  if (!g.log.length) { show('home'); $('msg').textContent = 'Nie udało się odtworzyć fragmentów. Spróbuj ponownie za chwilę.'; cache.clear(); return; }
+  const best = store.get('best', 0), rec = g.score > best;
+  if (rec) store.set('best', g.score);
+  $('endTitle').textContent = rec ? 'Nowy rekord!' : 'Twój wynik';
+  $('final').textContent = g.score;
+  $('summary').textContent = `Odgadnięte: ${g.log.filter(x => x.pts).length} z ${g.log.length}. ${rec ? '' : `Rekord: ${best} pkt.`}`;
+  $('list').replaceChildren(...g.log.map(({ track, pts }) => {
+    const li = el('li'), img = el('img'), d = el('div'), a = el('a', track.title);
+    img.alt = ''; if (track.cover) img.src = track.cover;
+    if (/^https:/.test(track.link)) { a.href = track.link; a.target = '_blank'; a.rel = 'noopener'; }
+    d.append(a, el('small', track.artist)); li.append(img, d, el('b', pts ? '+' + pts : '0')); return li;
+  }));
+  renderHome(); show('end');
+}
+$('start').onclick = $('again').onclick = start;
+$('next').onclick = nextRound;
+$('play').onclick = play;
+$('quit').onclick = () => { stop(); renderHome(); show('home'); };
+$('change').onclick = () => show('home');
+addEventListener('keydown', e => {
+  if ($('game').hidden || !r || r.done || e.ctrlKey || e.metaKey || e.altKey) return;
+  const b = $('answers').children[e.key - 1]; if (b && !b.disabled) b.click();
+});
+renderHome();
+$('nojs').hidden = true;
+picked.forEach(a => loadTracks(a).catch(() => {}));
+</script>
+</body>
+</html>
