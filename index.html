@@ -126,6 +126,9 @@ a{color:inherit}
 'use strict';
 // ---- Ustawienia gry ----
 const ROUNDS = 10, SECONDS = 15, MAX_ARTISTS = 8, COUNTRY = 'PL';
+// Tryb normalny: 1 = punkty spadają równo, więcej = szybszy spadek w pierwszych sekundach.
+const SPEED = 2;
+const speedPoints = left => 10 + Math.round(90 * (Math.max(0, left) / SECONDS) ** SPEED);
 // Tryb trudny: długość fragmentu i punkty w kolejnych próbach.
 const HARD = [{ sec: 1, pts: 1000 }, { sec: 3, pts: 600 }, { sec: 8, pts: 300 }];
 const HARD_FROM = 3; // pomijamy początek nagrania, bo bywa wyciszony
@@ -362,7 +365,7 @@ function tick() {
 function answer(t) {
   if (!r || r.done) return;
   r.done = true;
-  const ok = t === r.track, pts = !ok ? 0 : g.hard ? HARD[r.stage].pts : 10 + Math.round(90 * Math.max(0, r.left) / SECONDS);
+  const ok = t === r.track, pts = !ok ? 0 : g.hard ? HARD[r.stage].pts : speedPoints(r.left);
   g.score += pts; g.log.push({ track: r.track, pts });
   for (const b of $('answers').children) {
     b.disabled = true;
