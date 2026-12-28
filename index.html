@@ -148,6 +148,7 @@ a{color:inherit}
 </main>
 <script>
 'use strict';
+const MY_CODE = [document.currentScript.textContent, document.querySelector('style').textContent];
 // ---- Ustawienia gry ----
 const ROUNDS = 10, SECONDS = 15, MAX_ARTISTS = 8, COUNTRY = 'PL';
 const MODE_NAMES = { normal: 'Normalny', hard: 'Sekunda' }; // nazwy trybów widoczne w grze
@@ -519,12 +520,32 @@ $('play').onclick = () => {
   if (r.replays > 0) { r.replays--; play(); }
 };
 $('quit').onclick = () => { stop(); renderHome(); show('home'); };
-$('change').onclick = $('closeRecords').onclick = () => show('home');
+$('change').onclick = $('closeRecords').onclick = () => { show('home'); checkUpdate(); };
 $('openRecords').onclick = () => { renderRecords(); show('records'); };
 addEventListener('keydown', e => {
   if ($('game').hidden || !r || r.done || e.ctrlKey || e.metaKey || e.altKey) return;
   const b = $('answers').children[e.key - 1]; if (b && !b.disabled) b.click();
 });
+// ---- Aktualizacje ----
+// iPhone potrafi pokazywać starą kopię z pamięci, więc przy otwarciu pytamy serwer o najnowszą.
+let checkedAt = 0;
+async function checkUpdate() {
+  if (location.protocol === 'file:' || Date.now() - checkedAt < 30e3) return;
+  checkedAt = Date.now();
+  try {
+    const res = await fetch(location.pathname, { cache: 'reload' }); // przy okazji odświeża kopię w pamięci
+    const html = (await res.text()).replace(/\r\n/g, '\n');
+    if (!res.ok || !html.includes('MY_CODE') || MY_CODE.every(c => html.includes(c))) return;
+    // Nie przerywamy gry ani pisania i nie odświeżamy w kółko.
+    if ($('home').hidden || $('q').value || $('start').textContent !== 'Graj') { checkedAt = 0; return; }
+    if (Date.now() - Number(sessionStorage.getItem('zp_reload') || 0) < 60e3) return;
+    sessionStorage.setItem('zp_reload', Date.now());
+    location.reload();
+  } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
+addEventListener('pageshow', checkUpdate);
+
 renderHome();
 $('nojs').hidden = true;
 picked.forEach(a => loadTracks(a).catch(() => {}));
