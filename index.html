@@ -109,7 +109,7 @@ a{color:inherit}
   <h1>Zgadnij piosenkę</h1>
   <p>Wybierz artystów, posłuchaj fragmentu i wskaż tytuł. Szybsza odpowiedź to więcej punktów.</p>
   <p id="nojs"><b>Gra nie działa w tym podglądzie.</b> Pobierz plik i otwórz go w przeglądarce, np. Chrome, Edge lub Firefox.</p>
-  <fieldset><legend>Tryb gry</legend><div class="modes">
+  <fieldset id="modeBox"><legend>Tryb gry</legend><div class="modes">
     <label><input type="radio" name="mode" value="normal"><span><b></b><small>15 sekund na odpowiedź</small></span></label>
     <label><input type="radio" name="mode" value="hard"><span><b></b><small>1 sekunda piosenki, 3 próby, 3 powtórki</small></span></label>
     <label><input type="radio" name="mode" value="type"><span><b></b><small>Sam wpisujesz tytuł, 30 sekund</small></span></label>
@@ -209,16 +209,20 @@ function jsonp(base, params) {
     document.head.append(s);
   });
 }
+// Serwisy dorzucają też cudze utwory (np. składanki), więc sprawdzamy, czy wybrany artysta naprawdę w nich występuje.
+const words = t => ' ' + t.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().replace(/ł/g, 'l').replace(/[^\p{L}\p{N}]+/gu, ' ').trim() + ' ';
+const credits = (name, ...texts) => words(name).trim() !== '' && texts.some(t => t && words(t).includes(words(name)));
+const withGuest = (artist, name) => credits(name, artist) ? artist : `${artist} feat. ${name}`;
 const sources = {
   itunes: {
     async search(q) {
       const d = await jsonp('https://itunes.apple.com/search', { term: q, media: 'music', entity: 'musicArtist', attribute: 'artistTerm', limit: 6, country: COUNTRY });
       return d.results.map(a => ({ src: 'itunes', id: a.artistId, name: a.artistName, info: a.primaryGenreName || '' }));
     },
-    async tracks(id) {
+    async tracks(id, name) {
       const d = await jsonp('https://itunes.apple.com/lookup', { id, entity: 'song', limit: 100, country: COUNTRY });
-      return d.results.filter(t => t.wrapperType === 'track' && t.previewUrl).map(t => ({
-        title: t.trackName, artist: t.artistName, preview: t.previewUrl,
+      return d.results.filter(t => t.wrapperType === 'track' && t.previewUrl && (t.artistId === id || credits(name, t.artistName, t.trackName))).map(t => ({
+        title: t.trackName, artist: withGuest(t.artistName, name), preview: t.previewUrl,
         cover: (t.artworkUrl100 || '').replace('100x100', '400x400'), link: t.trackViewUrl }));
     }
   },
@@ -227,10 +231,10 @@ const sources = {
       const d = await jsonp('https://api.deezer.com/search/artist', { q, limit: 6, output: 'jsonp' });
       return d.data.map(a => ({ src: 'deezer', id: a.id, name: a.name, info: '' }));
     },
-    async tracks(id) {
+    async tracks(id, name) {
       const d = await jsonp(`https://api.deezer.com/artist/${id}/top`, { limit: 100, output: 'jsonp' });
-      return d.data.filter(t => t.preview).map(t => ({
-        title: t.title, artist: t.artist.name, preview: t.preview,
+      return d.data.filter(t => t.preview && (t.artist.id === id || t.contributors?.some(c => c.id === id) || credits(name, t.artist.name, t.title))).map(t => ({
+        title: t.title, artist: t.artist.id === id ? t.artist.name : withGuest(t.artist.name, name), preview: t.preview,
         cover: t.album?.cover_medium || '', link: t.link }));
     }
   }
@@ -258,10 +262,10 @@ function loadTracks(a) {
   const k = a.src + a.id, hit = cache.get(k);
   if (hit && Date.now() - hit.at < CACHE_MS) return hit.p;
   const p = (async () => {
-    try { const t = tidy(await sources[a.src].tracks(a.id)); if (t.length) return t; } catch {}
+    try { const t = tidy(await sources[a.src].tracks(a.id, a.name)); if (t.length) return t; } catch {}
     const other = a.src === 'itunes' ? 'deezer' : 'itunes';
     const same = (await sources[other].search(a.name)).find(x => key(x.name) === key(a.name));
-    return same ? tidy(await sources[other].tracks(same.id)) : [];
+    return same ? tidy(await sources[other].tracks(same.id, a.name)) : [];
   })();
   cache.set(k, { p, at: Date.now() });
   p.catch(() => cache.delete(k));
@@ -269,7 +273,7 @@ function loadTracks(a) {
 }
 
 // ---- Wybór artystów ----
-let picked = store.get('artists', []);
+let picked = store.get('artists', []), loading = false;
 let mode = store.get('mode', 'normal'); if (!Object.hasOwn(MODE_NAMES, mode)) mode = 'normal';
 const modeOf = g => g.classic ? 'classic' : g.type ? 'type' : g.hard ? 'hard' : 'normal';
 // Lista najlepszych wyników, osobna dla każdego trybu.
@@ -404,7 +408,10 @@ function renderHome() {
     b.onclick = () => { picked = picked.filter(x => x !== a); savePicked(); };
     return b;
   }));
-  $('start').disabled = mode !== 'classic' && !picked.length; $('artistBox').hidden = mode === 'classic';
+  $('start').disabled = loading || (mode !== 'classic' && !picked.length);
+  // W trakcie wczytywania nie da się zacząć drugiej gry.
+  for (const id of ['modeBox', 'openRecords', 'again', 'change']) $(id).disabled = loading;
+  $('artistBox').hidden = mode === 'classic';
   const best = bestOf(mode);
   $('best').textContent = best ? `Twój rekord (tryb ${MODE_NAMES[mode]}): ${best} pkt` : '';
 }
@@ -630,8 +637,8 @@ async function classicGame() {
 const audio = new Audio(); audio.preload = 'auto';
 let g = null, r = null;
 async function start() {
-  const btns = [$('start'), $('again')];
-  btns.forEach(b => b.disabled = true); $('start').textContent = 'Ładuję piosenki…';
+  if (loading) return;
+  loading = true; renderHome(); $('start').textContent = 'Ładuję piosenki…';
   $('startMsg').textContent = '';
   try {
     if (mode === 'classic') {
@@ -652,7 +659,7 @@ async function start() {
     }
     g = { hard: mode === 'hard', type: mode === 'type', artists: picked.map(a => a.name), pool, queue: [...pool], total: Math.min(ROUNDS, pool.length), score: 0, log: [] };
     show('game'); nextRound();
-  } finally { $('start').textContent = 'Graj'; renderHome(); $('again').disabled = false; }
+  } finally { loading = false; $('start').textContent = 'Graj'; renderHome(); }
 }
 function nextRound() {
   const track = g.queue.shift();
@@ -909,7 +916,11 @@ async function checkUpdate() {
   } catch {}
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) checkUpdate(); });
-addEventListener('pageshow', checkUpdate);
+addEventListener('pageshow', () => {
+  // Przeglądarka potrafi po odświeżeniu przywrócić inne zaznaczenie niż faktycznie wybrany tryb.
+  for (const i of document.querySelectorAll('[name=mode]')) i.checked = i.value === mode;
+  checkUpdate();
+});
 
 renderHome();
 $('nojs').hidden = true;
