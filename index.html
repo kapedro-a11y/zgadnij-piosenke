@@ -34,16 +34,16 @@ input::placeholder{color:var(--soft)}
 #results{display:grid;margin-top:8px;border-radius:10px;overflow:hidden}
 #results button{border:0;border-bottom:1px solid #40385a;border-radius:0;text-align:left;display:flex;justify-content:space-between;gap:12px}
 #results small{color:var(--soft)}
+#artistBox label{margin-top:0}
 #picked{display:flex;flex-wrap:wrap;gap:8px;margin:18px 0 22px}
 #picked button{border-radius:99px;padding:8px 16px;font-weight:600;max-width:100%;overflow-wrap:anywhere}
 #form{display:flex;gap:8px}#form input{min-width:0;flex:1}
 #nojs{border:2px solid var(--pink);border-radius:10px;padding:12px 14px}
-fieldset{border:0;margin:0 0 16px;padding:0}
+fieldset{border:0;margin:22px 0 20px;padding:0}
 legend{font-weight:700;margin-bottom:8px;padding:0}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .modes label{margin:0;position:relative}
 .modes input{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
-.modes label:last-child{grid-column:1/-1}
 .modes span{display:block;height:100%;border:2px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card)}
 .modes small{display:block;font-weight:400;color:var(--soft)}
 .modes input:checked+span{border-color:var(--accent);background:var(--hover)}
@@ -81,7 +81,7 @@ a{color:inherit}
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 .tabs [aria-pressed=true]{border-color:var(--accent);background:var(--hover);font-weight:700}
 #modeTabs button{min-height:44px;padding:8px 14px;font-size:15px}
-#modeTabs{margin:8px 0 18px;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
+#modeTabs{margin:8px 0 18px;grid-template-columns:1fr 1fr}
 #tables .me{background:var(--card);box-shadow:0 0 0 8px var(--card);clip-path:inset(0 -8px);border-radius:2px}
 #rank{width:100%;margin-top:10px}#rank:disabled{color:var(--soft)}
 #tables h3{margin:26px 0 8px;font-size:19px}
@@ -109,17 +109,21 @@ a{color:inherit}
   <h1>Zgadnij piosenkę</h1>
   <p>Wybierz artystów, posłuchaj fragmentu i wskaż tytuł. Szybsza odpowiedź to więcej punktów.</p>
   <p id="nojs"><b>Gra nie działa w tym podglądzie.</b> Pobierz plik i otwórz go w przeglądarce, np. Chrome, Edge lub Firefox.</p>
+  <fieldset><legend>Tryb gry</legend><div class="modes">
+    <label><input type="radio" name="mode" value="normal"><span><b></b><small>15 sekund na odpowiedź</small></span></label>
+    <label><input type="radio" name="mode" value="hard"><span><b></b><small>1 sekunda piosenki, 3 próby, 3 powtórki</small></span></label>
+    <label><input type="radio" name="mode" value="type"><span><b></b><small>Sam wpisujesz tytuł, 30 sekund</small></span></label>
+    <label><input type="radio" name="mode" value="classic"><span><b></b><small>Kultowe hity, bez wybierania artystów</small></span></label>
+  </div></fieldset>
+  <div id="artistBox">
   <label for="q">Dodaj artystę</label>
   <form id="form"><input id="q" type="search" autocomplete="off" placeholder="np. Dawid Podsiadło"><button>Szukaj</button></form>
   <p class="msg" id="msg" role="status"></p>
   <div id="results"></div>
   <div id="picked"></div>
-  <fieldset><legend>Tryb gry</legend><div class="modes">
-    <label><input type="radio" name="mode" value="normal"><span><b></b><small>15 sekund na odpowiedź</small></span></label>
-    <label><input type="radio" name="mode" value="hard"><span><b></b><small>1 sekunda piosenki, 3 próby, 3 powtórki</small></span></label>
-    <label><input type="radio" name="mode" value="type"><span><b></b><small>Bez odpowiedzi do wyboru: wpisz tytuł w 30 sekund</small></span></label>
-  </div></fieldset>
+  </div>
   <div class="row"><button class="main" id="start" disabled>Graj</button><button id="openRecords">Rekordy</button></div>
+  <p class="msg" id="startMsg" role="status"></p>
   <p id="best" class="muted"></p>
   <p class="muted">Fragmenty i okładki: iTunes, zapasowo Deezer.</p>
 </section>
@@ -144,7 +148,7 @@ a{color:inherit}
 <section id="records" hidden>
   <h2>Rekordy</h2>
   <div class="tabs" id="tabs"><button data-tab="mine">Moje</button><button data-tab="global">Globalne</button></div>
-  <div class="tabs" id="modeTabs" hidden><button data-mode="normal"></button><button data-mode="hard"></button><button data-mode="type"></button></div>
+  <div class="tabs" id="modeTabs" hidden><button data-mode="normal"></button><button data-mode="hard"></button><button data-mode="type"></button><button data-mode="classic"></button></div>
   <div id="tables"></div>
   <button class="main" id="closeRecords">Wróć do menu</button>
 </section>
@@ -171,7 +175,7 @@ a{color:inherit}
 const MY_CODE = [document.currentScript.textContent, document.querySelector('style').textContent];
 // ---- Ustawienia gry ----
 const ROUNDS = 10, SECONDS = 15, MAX_ARTISTS = 8, COUNTRY = 'PL';
-const MODE_NAMES = { normal: 'Normalny', hard: 'Sekunda', type: 'Z pamięci' }; // nazwy trybów widoczne w grze
+const MODE_NAMES = { normal: 'Normalny', hard: 'Sekunda', type: 'Z pamięci', classic: 'Polskie klasyki' }; // nazwy trybów widoczne w grze
 // Tryb normalny: 1 = punkty spadają równo, więcej = szybszy spadek w pierwszych sekundach.
 const SPEED = 1.8;
 const speedPoints = left => 10 + Math.round(90 * (Math.max(0, left) / SECONDS) ** SPEED);
@@ -267,7 +271,7 @@ function loadTracks(a) {
 // ---- Wybór artystów ----
 let picked = store.get('artists', []);
 let mode = store.get('mode', 'normal'); if (!Object.hasOwn(MODE_NAMES, mode)) mode = 'normal';
-const modeOf = g => g.type ? 'type' : g.hard ? 'hard' : 'normal';
+const modeOf = g => g.classic ? 'classic' : g.type ? 'type' : g.hard ? 'hard' : 'normal';
 // Lista najlepszych wyników, osobna dla każdego trybu.
 const KEEP = 10;
 const scores = m => { const l = store.get('scores_' + m, []); return Array.isArray(l) ? l : []; };
@@ -400,7 +404,7 @@ function renderHome() {
     b.onclick = () => { picked = picked.filter(x => x !== a); savePicked(); };
     return b;
   }));
-  $('start').disabled = !picked.length;
+  $('start').disabled = mode !== 'classic' && !picked.length; $('artistBox').hidden = mode === 'classic';
   const best = bestOf(mode);
   $('best').textContent = best ? `Twój rekord (tryb ${MODE_NAMES[mode]}): ${best} pkt` : '';
 }
@@ -434,13 +438,207 @@ function add(a) {
   picked.push(a); savePicked(); loadTracks(a).catch(() => {});
 }
 
+// ---- Polskie klasyki ----
+// [numer w Deezerze, wykonawca, tytuł]. Żeby dodać piosenkę, wystarczy dopisać wiersz.
+const CLASSICS = [
+  [103795434, '2 plus 1', 'Chodź, pomaluj mój świat'],
+  [636177602, 'Andrzej Zaucha', 'Byłaś serca biciem'],
+  [576227252, 'Andrzej Zaucha', 'C\'est la vie'],
+  [4314778552, 'Andrzej Zaucha', 'Bądź moim natchnieniem'],
+  [2289243275, 'Anna Jantar', 'Tyle słońca w całym mieście'],
+  [569471872, 'Anna Jantar', 'Najtrudniejszy pierwszy krok'],
+  [2665885052, 'Anna Jantar', 'Nic nie może wiecznie trwać'],
+  [2898373441, 'Aya RL', 'Skóra'],
+  [17384386, 'Bajm', 'Biała armia'],
+  [546835782, 'Bajm', 'Józek, nie daruję Ci tej nocy'],
+  [546835792, 'Bajm', 'Co mi Panie dasz'],
+  [546835902, 'Bajm', 'Płynie w nas gorąca krew'],
+  [3189632211, 'Banda i Wanda', 'Hi-Fi'],
+  [3189632111, 'Banda i Wanda', 'Nie będę Julią'],
+  [17384404, 'Beata Kozidrak', 'Taka Warszawa'],
+  [407667692, 'Big Cyc', 'Berlin Zachodni'],
+  [936046882, 'Big Cyc', 'Makumba'],
+  [3089295, 'Blue Café', 'Do nieba, do piekła'],
+  [447923962, 'Boys', 'Jesteś szalona'],
+  [13343356, 'Brathanki', 'Czerwone korale'],
+  [114010984, 'Breakout', 'Kiedy byłem małym chłopcem'],
+  [103885134, 'Brodka', 'Miałeś być'],
+  [451345312, 'Budka Suflera', 'Takie tango'],
+  [451345722, 'Budka Suflera', 'Bal wszystkich świętych'],
+  [456487112, 'Budka Suflera', 'Cień wielkiej góry'],
+  [451345072, 'Budka Suflera', 'Sen o dolinie'],
+  [791995322, 'Chłopcy z Placu Broni', 'Kocham wolność'],
+  [663294722, 'Chłopcy z Placu Broni', 'O! Ela'],
+  [114013572, 'Czerwone Gitary', 'Płoną góry, płoną lasy'],
+  [114013558, 'Czerwone Gitary', 'Kwiaty we włosach'],
+  [114013550, 'Czerwone Gitary', 'Anna Maria'],
+  [619451992, 'Czerwone Gitary', 'Nie zadzieraj nosa'],
+  [663031472, 'Czesław Niemen', 'Sen o Warszawie'],
+  [3698352222, 'Czesław Niemen', 'Dziwny jest ten świat'],
+  [631693162, 'Czesław Niemen', 'Pod papugami'],
+  [345222541, 'De Mono', 'Statki na niebie'],
+  [91069125, 'De Mono', 'Kochać inaczej'],
+  [79590780, 'Dżem', 'Whisky'],
+  [79590782, 'Dżem', 'Wehikuł czasu'],
+  [78712254, 'Dżem', 'Czerwony jak cegła'],
+  [3445279, 'Dżem', 'List do M.'],
+  [101294974, 'Dżem', 'Sen o Victorii'],
+  [3090224, 'Dżem', 'Autsajder'],
+  [3017689731, 'Edyta Bartosiewicz', 'Sen'],
+  [951194112, 'Edyta Górniak', 'To nie ja'],
+  [951194042, 'Edyta Górniak', 'Dotyk'],
+  [78712210, 'Elektryczne Gitary', 'Jestem z miasta'],
+  [78712220, 'Elektryczne Gitary', 'Człowiek z liściem'],
+  [78712215, 'Elektryczne Gitary', 'Co ty tutaj robisz'],
+  [78712217, 'Elektryczne Gitary', 'Kiler'],
+  [2576323642, 'Elektryczne Gitary', 'Dzieci wybiegły'],
+  [792013692, 'Eleni', 'Na wielką miłość'],
+  [15405008, 'Ewelina Flinta', 'Żałuję'],
+  [3460006, 'Feel', 'A gdy jest już ciemno'],
+  [1006190152, 'Formacja Nieżywych Schabuff', 'Klub wesołego szampana'],
+  [69184465, 'Golec uOrkiestra', 'Ściernisco'],
+  [69184466, 'Golec uOrkiestra', 'Słodycze'],
+  [11221078, 'Grzegorz Turnau', 'Cichosza'],
+  [569217652, 'Halina Frąckowiak', 'Papierowy księżyc'],
+  [121736688, 'Happysad', 'Zanim pójdę'],
+  [17466931, 'Hey', 'Teksański'],
+  [17466922, 'Hey', 'Moja i twoja nadzieja'],
+  [17466921, 'Hey', 'Zazdrość'],
+  [4670985, 'Ich Troje', 'Zawsze z Tobą chciałbym być'],
+  [4670520, 'Ich Troje', 'A wszystko to'],
+  [79221169, 'Ira', 'Nadzieja'],
+  [79221157, 'Ira', 'Mój dom'],
+  [730417842, 'Irena Jarocka', 'Motylem jestem'],
+  [77376688, 'Jacek Kaczmarski', 'Mury'],
+  [1272477342, 'Justyna Steczkowska', 'Dziewczyna szamana'],
+  [2814475372, 'K.A.S.A.', 'Maczo'],
+  [3364887781, 'Kapitan Nemo', 'Twoja Lorelei'],
+  [97312830, 'Kasia Klich', 'Lepszy model'],
+  [679174972, 'Kasia Kowalska', 'Coś optymistycznego'],
+  [782776642, 'Klaus Mitffoch', 'Jezu, jak się cieszę'],
+  [780306732, 'Kobranocka', 'Kocham Cię jak Irlandię'],
+  [780120242, 'Kombi', 'Słodkiego miłego życia'],
+  [780120252, 'Kombi', 'Black and White'],
+  [932859, 'Kombii', 'Pokolenie'],
+  [139501895, 'Krystyna Prońko', 'Jesteś lekiem na całe zło'],
+  [1741986707, 'Krzysztof Krawczyk', 'Parostatek'],
+  [2503991041, 'Krzysztof Krawczyk', 'Chciałem być'],
+  [2503991021, 'Krzysztof Krawczyk', 'Bo jesteś Ty'],
+  [2503991011, 'Krzysztof Krawczyk', 'Trudno tak'],
+  [121737452, 'Kult', 'Arahja'],
+  [121736400, 'Kult', 'Polska'],
+  [121736180, 'Kult', 'Baranek'],
+  [121736510, 'Kult', 'Gdy nie ma dzieci'],
+  [121736176, 'Kult', 'Celina'],
+  [121736518, 'Kult', 'Dziewczyna bez zęba na przedzie'],
+  [779749162, 'Lady Pank', 'Zawsze tam gdzie Ty'],
+  [779745982, 'Lady Pank', 'Mniej niż zero'],
+  [779745992, 'Lady Pank', 'Kryzysowa narzeczona'],
+  [779746042, 'Lady Pank', 'Zamki na piasku'],
+  [779757262, 'Lady Pank', 'Tańcz głupia tańcz'],
+  [2452207025, 'Liroy', 'Scyzoryk'],
+  [120994986, 'Lombard', 'Przeżyj to sam'],
+  [120994984, 'Lombard', 'Szklana pogoda'],
+  [10246000, 'Maanam', 'Krakowski spleen'],
+  [3355141, 'Maanam', 'Kocham Cię, kochanie moje'],
+  [10245973, 'Maanam', 'Boskie Buenos'],
+  [10246097, 'Maanam', 'Cykady na Cykladach'],
+  [3355147, 'Maanam', 'Szare miraże'],
+  [10246004, 'Maanam', 'Lucciola'],
+  [190531151, 'Marek Grechuta', 'Dni, których nie znamy'],
+  [190531251, 'Marek Grechuta', 'Będziesz moją panią'],
+  [190531261, 'Marek Grechuta', 'Nie dokazuj'],
+  [190531171, 'Marek Grechuta', 'Korowód'],
+  [2746235731, 'Maryla Rodowicz', 'Niech żyje bal'],
+  [3606151792, 'Maryla Rodowicz', 'Małgośka'],
+  [2717840492, 'Maryla Rodowicz', 'Remedium'],
+  [2453802525, 'Mezo', 'Aniele'],
+  [550519242, 'Mieczysław Fogg', 'To ostatnia niedziela'],
+  [950273432, 'Myslovitz', 'Długość dźwięku samotności'],
+  [950273412, 'Myslovitz', 'Chłopcy'],
+  [3362497711, 'O.N.A.', 'Kiedy powiem sobie dość'],
+  [1616487652, 'Obywatel G.C.', 'Nie pytaj o Polskę'],
+  [1616487602, 'Obywatel G.C.', 'Tak... tak... to ja'],
+  [2394796155, 'Oddział Zamknięty', 'Party'],
+  [1170562002, 'Paktofonika', 'Jestem Bogiem'],
+  [782065042, 'Papa Dance', 'Nasz Disneyland'],
+  [803442872, 'Papa Dance', 'Naj story'],
+  [791206222, 'Perfect', 'Autobiografia'],
+  [99220062, 'Perfect', 'Nie płacz Ewka'],
+  [99220054, 'Perfect', 'Niewiele Ci mogę dać'],
+  [99220048, 'Perfect', 'Chcemy być sobą'],
+  [779748772, 'Perfect', 'Kołysanka dla nieznajomej'],
+  [73000643, 'Piasek', 'Szczęście jest blisko'],
+  [40119651, 'Raz Dwa Trzy', 'Trudno nie wierzyć w nic'],
+  [3102056, 'Ryszard Rynkowski', 'Dziewczyny lubią brąz'],
+  [780124912, 'Ryszard Rynkowski', 'Wypijmy za błędy'],
+  [791149532, 'Ryszard Rynkowski', 'Szczęśliwej drogi już czas'],
+  [697981872, 'Róże Europy', 'Jedwab'],
+  [4299916932, 'Seweryn Krajewski', 'Uciekaj moje serce'],
+  [3276513, 'Sidney Polak', 'Otwieram wino'],
+  [421478952, 'Skaldowie', 'Medytacje wiejskiego listonosza'],
+  [421479012, 'Skaldowie', 'Prześliczna wiolonczelistka'],
+  [791119002, 'Skaldowie', 'Wszystko mi mówi, że mnie ktoś pokochał'],
+  [121737226, 'Strachy na Lachy', 'Dzień dobry, kocham Cię'],
+  [782048432, 'Sztywny Pal Azji', 'Wieża radości, wieża samotności'],
+  [81811428, 'T.Love', 'Warszawa'],
+  [81811430, 'T.Love', 'King'],
+  [3258372, 'T.Love', 'Chłopaki nie płaczą'],
+  [81811448, 'T.Love', 'Nie, nie, nie'],
+  [779747302, 'Tercet Egzotyczny', 'Pamelo, żegnaj'],
+  [972690142, 'TSA', 'Trzy zapałki'],
+  [479367172, 'Urszula', 'Dmuchawce, latawce, wiatr'],
+  [1435836102, 'Urszula', 'Rysa na szkle'],
+  [1496653532, 'Urszula', 'Konik na biegunach'],
+  [103795420, 'Violetta Villas', 'Do Ciebie, mamo'],
+  [4671125, 'Virgin', 'Dżaga'],
+  [780020332, 'Vox', 'Bananowy song'],
+  [3092477, 'Wilki', 'Baśka'],
+  [501721802, 'Wilki', 'Son of the Blue Sky'],
+  [3092481, 'Wilki', 'Urke'],
+  [282467181, 'Wojciech Gąssowski', 'Gdzie się podziały tamte prywatki'],
+  [893082212, 'Zakopower', 'Boso'],
+  [791181232, 'Zbigniew Wodecki', 'Zacznij od Bacha'],
+  [63145066, 'Zbigniew Wodecki', 'Chałupy welcome to'],
+  [791181242, 'Zbigniew Wodecki', 'Izolda'],
+  [791149442, 'Zbigniew Wodecki', 'Lubię wracać tam gdzie byłem'],
+  [63145075, 'Zbigniew Wodecki', 'Pszczółka Maja'],
+  [509341592, 'Łzy', 'Agnieszka już dawno'],
+  [509341482, 'Łzy', 'Narcyz się nazywam']
+];
+async function classicTrack(t) {
+  try {
+    const d = await jsonp('https://api.deezer.com/track/' + t.id, { output: 'jsonp' });
+    if (d.preview) return Object.assign(t, { preview: d.preview, cover: d.album?.cover_medium || '', link: d.link });
+  } catch {}
+  const d = await jsonp('https://itunes.apple.com/search', { term: `${t.artist} ${t.title}`, media: 'music', entity: 'song', limit: 25, country: COUNTRY });
+  const hit = d.results.find(x => x.previewUrl && !isVariant(x.trackName) && plain(x.artistName).includes(plain(t.artist)) && plain(x.trackName).startsWith(plain(t.title)));
+  if (!hit) throw new Error('brak');
+  return Object.assign(t, { preview: hit.previewUrl, cover: (hit.artworkUrl100 || '').replace('100x100', '400x400'), link: hit.trackViewUrl });
+}
+async function classicGame() {
+  const pool = CLASSICS.map(([id, artist, title]) => ({ id, artist, title })), recent = store.get('recent', []);
+  // Najpierw piosenki, których dawno nie było, i najwyżej jedna danego wykonawcy.
+  const seen = new Set(), order = shuffle(pool).sort((a, b) => recent.includes(a.id) - recent.includes(b.id)).filter(t => !seen.has(t.artist) && seen.add(t.artist));
+  const res = await Promise.allSettled(order.slice(0, ROUNDS + 2).map(classicTrack)); // dwie w zapasie
+  const queue = res.filter(x => x.status === 'fulfilled').map(x => x.value);
+  store.set('recent', [...queue.slice(0, ROUNDS).map(t => t.id), ...recent].slice(0, 80));
+  return { classic: true, artists: ['Kultowe polskie piosenki'], pool, queue, total: Math.min(ROUNDS, queue.length), score: 0, log: [] };
+}
+
 // ---- Gra ----
 const audio = new Audio(); audio.preload = 'auto';
 let g = null, r = null;
 async function start() {
   const btns = [$('start'), $('again')];
   btns.forEach(b => b.disabled = true); $('start').textContent = 'Ładuję piosenki…';
+  $('startMsg').textContent = '';
   try {
+    if (mode === 'classic') {
+      const next = await classicGame();
+      if (next.total < 4) { show('home'); $('startMsg').textContent = 'Nie udało się wczytać piosenek. Sprawdź internet i spróbuj ponownie.'; return; }
+      g = next; show('game'); nextRound(); return;
+    }
     const res = await Promise.allSettled(picked.map(loadTracks));
     // Po równo z każdego artysty, bez powtórzeń tytułów.
     const piles = res.map(x => shuffle(x.status === 'fulfilled' ? x.value : [])), seen = new Set(), pool = [];
@@ -449,7 +647,7 @@ async function start() {
     }
     if (pool.length < 4) {
       show('home');
-      $('msg').textContent = 'Za mało piosenek z fragmentami. Dodaj kolejnego artystę albo sprawdź internet.';
+      $('startMsg').textContent = 'Za mało piosenek z fragmentami. Dodaj kolejnego artystę albo sprawdź internet.';
       return;
     }
     g = { hard: mode === 'hard', type: mode === 'type', artists: picked.map(a => a.name), pool, queue: [...pool], total: Math.min(ROUNDS, pool.length), score: 0, log: [] };
@@ -460,7 +658,9 @@ function nextRound() {
   const track = g.queue.shift();
   if (!track || g.log.length >= g.total) return finish();
   const others = shuffle(g.pool.filter(t => t !== track));
-  const wrong = [...others.filter(t => t.artist === track.artist), ...others.filter(t => t.artist !== track.artist)].slice(0, 3);
+  const same = others.filter(t => t.artist === track.artist);
+  // W klasykach najwyżej jedna zła odpowiedź jest tego samego wykonawcy, reszta to inne hity.
+  const wrong = [...(g.classic ? same.slice(0, 1) : same), ...others.filter(t => t.artist !== track.artist)].slice(0, 3);
   r = { track, done: false, left: g.type ? TYPE_SECONDS : SECONDS, last: 0, stage: 0, from: null, replays: REPLAYS, ended: false };
   $('round').textContent = `Runda ${g.log.length + 1} z ${g.total}`;
   $('pts').textContent = `${g.score} pkt`;
@@ -595,7 +795,7 @@ function answer(t) {
 function stop() { r = null; audio.pause(); }
 function finish() {
   stop();
-  if (!g.log.length) { show('home'); $('msg').textContent = 'Nie udało się odtworzyć fragmentów. Spróbuj ponownie za chwilę.'; cache.clear(); return; }
+  if (!g.log.length) { show('home'); $('startMsg').textContent = 'Nie udało się odtworzyć fragmentów. Spróbuj ponownie za chwilę.'; cache.clear(); return; }
   const best = bestOf(modeOf(g)), rec = g.score > best;
   if (g.score) addScore(modeOf(g), { score: g.score, hits: g.log.filter(x => x.pts).length, total: g.log.length, artists: g.artists, date: Date.now() });
   $('endTitle').textContent = rec ? 'Nowy rekord!' : 'Twój wynik';
@@ -608,6 +808,7 @@ function finish() {
     d.append(a, el('small', track.artist)); li.append(img, d, el('b', pts ? '+' + pts : '0')); return li;
   }));
   $('shareMsg').textContent = ''; resetRank(); drawCard();
+  $('change').textContent = g.classic ? 'Wróć do menu' : 'Zmień artystów';
   renderHome(); show('end');
 }
 
@@ -648,10 +849,10 @@ function drawCard() {
   gap += Math.min(24, spare / 4);
   let y = TOP + (spare - Math.min(24, spare / 4)) / 2;
   if (nick) { x.fillStyle = '#ffcf33'; fit(nick, 88, W - 2 * M); x.fillText(nick, W / 2, y + 74); y += nickH; }
-  x.fillStyle = '#f5f0e3'; font(42, 600);
-  x.fillText(`Tryb ${MODE_NAMES[modeOf(g)]}, odgadnięte ${g.log.filter(t => t.pts).length} z ${g.log.length}`, W / 2, y + 40);
+  const line = `Tryb ${MODE_NAMES[modeOf(g)]}, odgadnięte ${g.log.filter(t => t.pts).length} z ${g.log.length}`;
+  x.fillStyle = '#f5f0e3'; fit(line, 42, W - 2 * M, 600); x.fillText(line, W / 2, y + 40);
   y += modeH + gap;
-  x.fillStyle = '#aaa2bf'; font(38, 600); x.fillText(g.artists.length > 1 ? 'Artyści:' : 'Artysta:', W / 2, y + 36);
+  x.fillStyle = '#aaa2bf'; font(38, 600); x.fillText(g.classic ? 'Kategoria:' : g.artists.length > 1 ? 'Artyści:' : 'Artysta:', W / 2, y + 36);
   y += labelH;
   x.fillStyle = '#f5f0e3'; font(size, 700);
   lines.forEach((l, i) => x.fillText(l, W / 2, y + size * .95 + i * size * 1.2, W - 2 * M));
