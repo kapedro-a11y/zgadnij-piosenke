@@ -174,9 +174,9 @@ const MODE_NAMES = { normal: 'Normalny', hard: 'Sekunda', type: 'Z pamięci' }; 
 // Tryb normalny: 1 = punkty spadają równo, więcej = szybszy spadek w pierwszych sekundach.
 const SPEED = 2;
 const speedPoints = left => 10 + Math.round(90 * (Math.max(0, left) / SECONDS) ** SPEED);
-// Tryb „Z pamięci”: pisanie zajmuje czas, więc na początku jest pełna pula, a potem punkty spadają powoli.
-const TYPE_SECONDS = 30, TYPE_GRACE = 5;
-const typePoints = left => 10 + Math.round(90 * Math.min(1, Math.max(0, left) / (TYPE_SECONDS - TYPE_GRACE)));
+// Tryb „Z pamięci”: pisanie zajmuje czas, więc punkty spadają wolniej (3 na sekundę), ale od pierwszej chwili.
+const TYPE_SECONDS = 30;
+const typePoints = left => 10 + Math.round(90 * Math.max(0, left) / TYPE_SECONDS);
 // Tryb „Sekunda”: długość fragmentu i punkty w kolejnych próbach.
 const HARD = [{ sec: 1, pts: 1000 }, { sec: 3, pts: 600 }, { sec: 8, pts: 300 }];
 const REPLAYS = 3; // tyle razy w jednej rundzie można ponownie odsłuchać fragment
