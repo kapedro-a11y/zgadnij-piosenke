@@ -42,10 +42,13 @@ legend{font-weight:700;margin-bottom:8px;padding:0}
 .modes{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .modes label{margin:0;position:relative}
 .modes input{position:absolute;inset:0;height:100%;opacity:0;cursor:pointer}
+.modes label:last-child{grid-column:1/-1}
 .modes span{display:block;height:100%;border:2px solid var(--line);border-radius:10px;padding:10px 14px;background:var(--card)}
 .modes small{display:block;font-weight:400;color:var(--soft)}
 .modes input:checked+span{border-color:var(--accent);background:var(--hover)}
 .modes input:focus-visible+span{outline:3px solid var(--pink);outline-offset:3px}
+#guess>div{display:flex;gap:8px}#guess input{min-width:0;flex:1}#skip{width:100%}
+.typing .deck{width:120px}.typing .label{font-size:26px}.typing #play{font-size:15px;padding:8px 12px;height:48px}
 #more{margin-top:14px}#more p{margin:0 0 10px}#longer{width:100%}
 .msg{min-height:1.5em;margin:8px 0}
 .muted{color:var(--soft);font-size:14px}
@@ -77,7 +80,7 @@ a{color:inherit}
 .tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:14px}
 .tabs [aria-pressed=true]{border-color:var(--accent);background:var(--hover);font-weight:700}
 #modeTabs button{min-height:44px;padding:8px 14px;font-size:15px}
-#modeTabs{margin:8px 0 18px}
+#modeTabs{margin:8px 0 18px;grid-template-columns:none;grid-auto-flow:column;grid-auto-columns:1fr}
 #tables .me{background:var(--card);box-shadow:0 0 0 8px var(--card);clip-path:inset(0 -8px);border-radius:2px}
 #rank{width:100%;margin-top:10px}#rank:disabled{color:var(--soft)}
 #tables h3{margin:26px 0 8px;font-size:19px}
@@ -113,6 +116,7 @@ a{color:inherit}
   <fieldset><legend>Tryb gry</legend><div class="modes">
     <label><input type="radio" name="mode" value="normal"><span><b></b><small>15 sekund na odpowiedź</small></span></label>
     <label><input type="radio" name="mode" value="hard"><span><b></b><small>1 sekunda piosenki, 3 próby, 3 powtórki</small></span></label>
+    <label><input type="radio" name="mode" value="type"><span><b></b><small>Bez odpowiedzi do wyboru: wpisz tytuł w 30 sekund</small></span></label>
   </div></fieldset>
   <div class="row"><button class="main" id="start" disabled>Graj</button><button id="openRecords">Rekordy</button></div>
   <p id="best" class="muted"></p>
@@ -127,6 +131,11 @@ a{color:inherit}
     <button id="play" hidden>▶ Odtwórz</button>
   </div>
   <div id="answers"></div>
+  <form id="guess" hidden>
+    <div><input id="title" type="text" aria-label="Tytuł piosenki" placeholder="Wpisz tytuł" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go"><button>Sprawdź</button></div>
+    <p class="msg" id="guessMsg" role="status"></p>
+    <button type="button" id="skip">Nie wiem</button>
+  </form>
   <div id="more" hidden><p id="tryInfo" role="status"></p><button id="longer"></button></div>
   <div id="after" hidden><p id="verdict" role="status"></p><button class="main" id="next">Dalej</button></div>
 </section>
@@ -134,7 +143,7 @@ a{color:inherit}
 <section id="records" hidden>
   <h2>Rekordy</h2>
   <div class="tabs" id="tabs"><button data-tab="mine">Moje</button><button data-tab="global">Globalne</button></div>
-  <div class="tabs" id="modeTabs" hidden><button data-mode="normal"></button><button data-mode="hard"></button></div>
+  <div class="tabs" id="modeTabs" hidden><button data-mode="normal"></button><button data-mode="hard"></button><button data-mode="type"></button></div>
   <div id="tables"></div>
   <button class="main" id="closeRecords">Wróć do menu</button>
 </section>
@@ -161,10 +170,11 @@ a{color:inherit}
 const MY_CODE = [document.currentScript.textContent, document.querySelector('style').textContent];
 // ---- Ustawienia gry ----
 const ROUNDS = 10, SECONDS = 15, MAX_ARTISTS = 8, COUNTRY = 'PL';
-const MODE_NAMES = { normal: 'Normalny', hard: 'Sekunda' }; // nazwy trybów widoczne w grze
+const MODE_NAMES = { normal: 'Normalny', hard: 'Sekunda', type: 'Z pamięci' }; // nazwy trybów widoczne w grze
 // Tryb normalny: 1 = punkty spadają równo, więcej = szybszy spadek w pierwszych sekundach.
 const SPEED = 2;
 const speedPoints = left => 10 + Math.round(90 * (Math.max(0, left) / SECONDS) ** SPEED);
+const TYPE_SECONDS = 30; // Tryb „Z pamięci”: punkty spadają równo, bo pisanie też zajmuje czas
 // Tryb „Sekunda”: długość fragmentu i punkty w kolejnych próbach.
 const HARD = [{ sec: 1, pts: 1000 }, { sec: 3, pts: 600 }, { sec: 8, pts: 300 }];
 const REPLAYS = 3; // tyle razy w jednej rundzie można ponownie odsłuchać fragment
@@ -253,7 +263,8 @@ function loadTracks(a) {
 
 // ---- Wybór artystów ----
 let picked = store.get('artists', []);
-let mode = store.get('mode', 'normal') === 'hard' ? 'hard' : 'normal';
+let mode = store.get('mode', 'normal'); if (!Object.hasOwn(MODE_NAMES, mode)) mode = 'normal';
+const modeOf = g => g.type ? 'type' : g.hard ? 'hard' : 'normal';
 // Lista najlepszych wyników, osobna dla każdego trybu.
 const KEEP = 10;
 const scores = m => { const l = store.get('scores_' + m, []); return Array.isArray(l) ? l : []; };
@@ -262,7 +273,7 @@ function addScore(m, entry) {
 }
 const bestOf = m => scores(m)[0]?.score || 0;
 function renderMine() {
-  $('tables').replaceChildren(...['normal', 'hard'].flatMap(m => {
+  $('tables').replaceChildren(...Object.keys(MODE_NAMES).flatMap(m => {
     const list = scores(m), head = el('h3', `Tryb ${MODE_NAMES[m]}`);
     if (!list.length) return [head, el('p', 'Jeszcze pusto. Zagraj w tym trybie, żeby zapisać pierwszy wynik.', 'muted')];
     const ol = el('ol');
@@ -280,6 +291,7 @@ function renderMine() {
 const FB = { key: 'AIzaSyBkKn-FeQ6YMUdecVGpBdKKXU2iWOzd7Qw', project: 'zgadnij-piosenke-1a4ed' };
 const FB_DOCS = `projects/${FB.project}/databases/(default)/documents`, FB_URL = 'https://firestore.googleapis.com/v1/' + FB_DOCS;
 const TOP = 50;
+const RANKED = ['normal', 'hard']; // tryby, które mają już opublikowane reguły w bazie
 async function api(url, body, token, form) {
   const res = await fetch(url, {
     method: body ? 'POST' : 'GET', signal: AbortSignal.timeout?.(12000),
@@ -333,10 +345,10 @@ async function sendScore(m, e) {
   return { place };
 }
 function resetRank() {
-  $('rank').hidden = !g.score; $('rank').disabled = false; $('rank').textContent = 'Dodaj do rankingu'; $('rankMsg').textContent = '';
+  $('rank').hidden = !g.score || !RANKED.includes(modeOf(g)); $('rank').disabled = false; $('rank').textContent = 'Dodaj do rankingu'; $('rankMsg').textContent = '';
 }
 $('rank').onclick = async () => {
-  const game = g, m = g.hard ? 'hard' : 'normal', nick = $('nick').value.trim();
+  const game = g, m = modeOf(g), nick = $('nick').value.trim();
   if (!nick) { $('rankMsg').textContent = 'Najpierw wpisz nick.'; $('nick').focus(); return; }
   $('rank').disabled = true; $('rankMsg').textContent = 'Wysyłam…';
   try {
@@ -353,7 +365,8 @@ let tab = 'mine', tabMode = 'normal', tabNo = 0;
 function renderRecords() {
   const no = ++tabNo;
   for (const b of $('tabs').children) b.setAttribute('aria-pressed', b.dataset.tab === tab);
-  for (const b of $('modeTabs').children) { b.textContent = MODE_NAMES[b.dataset.mode]; b.setAttribute('aria-pressed', b.dataset.mode === tabMode); }
+  if (!RANKED.includes(tabMode)) tabMode = 'normal';
+  for (const b of $('modeTabs').children) { b.hidden = !RANKED.includes(b.dataset.mode); b.textContent = MODE_NAMES[b.dataset.mode]; b.setAttribute('aria-pressed', b.dataset.mode === tabMode); }
   $('modeTabs').hidden = tab === 'mine';
   if (tab === 'mine') return renderMine();
   $('tables').replaceChildren(el('p', 'Wczytuję ranking…', 'muted'));
@@ -436,7 +449,7 @@ async function start() {
       $('msg').textContent = 'Za mało piosenek z fragmentami. Dodaj kolejnego artystę albo sprawdź internet.';
       return;
     }
-    g = { hard: mode === 'hard', artists: picked.map(a => a.name), pool, queue: [...pool], total: Math.min(ROUNDS, pool.length), score: 0, log: [] };
+    g = { hard: mode === 'hard', type: mode === 'type', artists: picked.map(a => a.name), pool, queue: [...pool], total: Math.min(ROUNDS, pool.length), score: 0, log: [] };
     show('game'); nextRound();
   } finally { $('start').textContent = 'Graj'; renderHome(); $('again').disabled = false; }
 }
@@ -445,16 +458,19 @@ function nextRound() {
   if (!track || g.log.length >= g.total) return finish();
   const others = shuffle(g.pool.filter(t => t !== track));
   const wrong = [...others.filter(t => t.artist === track.artist), ...others.filter(t => t.artist !== track.artist)].slice(0, 3);
-  r = { track, done: false, left: SECONDS, last: 0, stage: 0, from: null, replays: REPLAYS, ended: false };
+  r = { track, done: false, left: g.type ? TYPE_SECONDS : SECONDS, last: 0, stage: 0, from: null, replays: REPLAYS, ended: false };
   $('round').textContent = `Runda ${g.log.length + 1} z ${g.total}`;
   $('pts').textContent = `${g.score} pkt`;
   $('after').hidden = true; $('play').hidden = true; $('more').hidden = true;
   $('deck').className = 'deck'; $('label').textContent = '?'; $('label').style.backgroundImage = '';
   $('bar').style.strokeDashoffset = 0;
-  $('answers').replaceChildren(...shuffle([track, ...wrong]).map((t, i) => {
+  $('game').classList.toggle('typing', !!g.type); $('guess').hidden = !g.type; audio.loop = !!g.type;
+  $('title').value = ''; $('guessMsg').textContent = '';
+  $('answers').replaceChildren(...(g.type ? [] : shuffle([track, ...wrong])).map((t, i) => {
     const b = el('button'); b.append(el('i', i + 1), el('span', t.title));
     b.track = t; b.disabled = true; b.onclick = () => choose(t); return b;
   }));
+  if (g.type) $('title').focus({ preventScroll: true }); // od razu po dotknięciu, inaczej iPhone nie pokaże klawiatury
   audio.src = track.preview + (g.hard ? '#t=' + HARD_FROM : ''); play();
 }
 function play(resume = false) {
@@ -507,6 +523,43 @@ function choose(t) {
   b.className = 'bad'; b.disabled = true;
   nextTry('Pudło. ');
 }
+// ---- Tryb „Z pamięci”: sprawdzanie wpisanego tytułu ----
+const plain = t => key(t.normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/Ł/g, 'L'));
+function distance(a, b) { // ile liter trzeba zmienić, dodać lub usunąć
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(next[j - 1] + 1, row[j] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+    row = next;
+  }
+  return row[b.length];
+}
+// Wystarczy też sam tytuł bez dopisku w nawiasie albo po myślniku.
+const titleForms = t => [...new Set([t, t.replace(/\s*[(\[].*$/, ''), t.replace(/\s+[-–—]\s.*$/, '')].filter(x => x.trim()).map(plain))];
+function judge(text, track, pool) {
+  const said = plain(text), forms = titleForms(track.title);
+  if (forms.includes(said)) return 'ok';
+  if (pool.some(t => t !== track && titleForms(t.title).includes(said))) return 'no'; // to dokładnie inna piosenka, a nie literówka
+  // Liczby muszą się zgadzać, bo „Part 1” i „Part 2” to różne tytuły.
+  const digits = x => x.replace(/\D/g, '');
+  let best = 'no';
+  for (const f of forms) {
+    const d = distance(said, f), slips = f.length < 4 ? 0 : f.length < 9 ? 1 : f.length < 16 ? 2 : 3;
+    if (d <= slips && digits(said) === digits(f)) return 'ok';
+    if (f.length > 4 && d <= f.length * .4) best = 'close';
+  }
+  return best;
+}
+$('guess').onsubmit = e => {
+  e.preventDefault();
+  if (!r || r.done || !g.type || !$('title').value.trim()) return;
+  const v = judge($('title').value, r.track, g.pool);
+  if (v === 'ok') return answer(r.track);
+  $('guessMsg').textContent = v === 'close' ? 'Blisko! Popraw i spróbuj jeszcze raz.' : `„${$('title').value.trim()}” to nie to. Próbuj dalej.`;
+  if (v === 'no') $('title').value = '';
+  $('title').focus({ preventScroll: true });
+};
+$('skip').onclick = () => { if (r && !r.done && g.type) answer(null); };
 let raf = 0;
 function tick() {
   cancelAnimationFrame(raf);
@@ -514,24 +567,24 @@ function tick() {
   const now = performance.now();
   if (!audio.paused && audio.readyState > 2) r.left -= (now - r.last) / 1000; // czas stoi, gdy muzyka się ładuje
   r.last = now;
-  $('bar').style.strokeDashoffset = 100 * (1 - Math.max(0, r.left) / SECONDS);
+  $('bar').style.strokeDashoffset = 100 * (1 - Math.max(0, r.left) / (g.type ? TYPE_SECONDS : SECONDS));
   if (r.left <= 0) return answer(null);
   raf = requestAnimationFrame(tick);
 }
 function answer(t) {
   if (!r || r.done) return;
   r.done = true;
-  const ok = t === r.track, pts = !ok ? 0 : g.hard ? HARD[r.stage].pts : speedPoints(r.left);
+  const ok = t === r.track, pts = !ok ? 0 : g.hard ? HARD[r.stage].pts : g.type ? 10 + Math.round(90 * Math.max(0, r.left) / TYPE_SECONDS) : speedPoints(r.left);
   g.score += pts; g.log.push({ track: r.track, pts });
   for (const b of $('answers').children) {
     b.disabled = true;
     if (b.track === r.track) b.className = 'ok'; else if (b.track === t) b.className = 'bad';
   }
-  $('play').hidden = true; $('more').hidden = true; $('deck').classList.add('revealed');
+  $('play').hidden = true; $('more').hidden = true; $('guess').hidden = true; audio.loop = false; $('deck').classList.add('revealed');
   if (g.hard) { clearInterval(clip); $('bar').style.strokeDashoffset = 0; play(); } // po odpowiedzi leci cały fragment
   if (r.track.cover) { $('label').textContent = ''; $('label').style.backgroundImage = `url("${encodeURI(r.track.cover)}")`; }
   $('pts').textContent = `${g.score} pkt`;
-  $('verdict').textContent = `${ok ? `Dobrze! +${pts} pkt.` : t ? 'Pudło.' : 'Koniec czasu.'} ${r.track.artist}, „${r.track.title}”`;
+  $('verdict').textContent = `${ok ? `Dobrze! +${pts} pkt.` : t ? 'Pudło.' : r.left > 0 ? 'Następnym razem!' : 'Koniec czasu.'} ${r.track.artist}, „${r.track.title}”`;
   $('next').textContent = g.log.length >= g.total ? 'Zobacz wynik' : 'Dalej';
   $('after').hidden = false; $('next').focus({ preventScroll: true });
   $('after').scrollIntoView({ block: 'nearest' });
@@ -540,11 +593,11 @@ function stop() { r = null; audio.pause(); }
 function finish() {
   stop();
   if (!g.log.length) { show('home'); $('msg').textContent = 'Nie udało się odtworzyć fragmentów. Spróbuj ponownie za chwilę.'; cache.clear(); return; }
-  const best = bestOf(g.hard ? 'hard' : 'normal'), rec = g.score > best;
-  if (g.score) addScore(g.hard ? 'hard' : 'normal', { score: g.score, hits: g.log.filter(x => x.pts).length, total: g.log.length, artists: g.artists, date: Date.now() });
+  const best = bestOf(modeOf(g)), rec = g.score > best;
+  if (g.score) addScore(modeOf(g), { score: g.score, hits: g.log.filter(x => x.pts).length, total: g.log.length, artists: g.artists, date: Date.now() });
   $('endTitle').textContent = rec ? 'Nowy rekord!' : 'Twój wynik';
   $('final').textContent = g.score;
-  $('summary').textContent = `Tryb ${MODE_NAMES[g.hard ? 'hard' : 'normal']}. Odgadnięte: ${g.log.filter(x => x.pts).length} z ${g.log.length}. ${rec ? '' : `Rekord: ${best} pkt.`}`;
+  $('summary').textContent = `Tryb ${MODE_NAMES[modeOf(g)]}. Odgadnięte: ${g.log.filter(x => x.pts).length} z ${g.log.length}. ${rec ? '' : `Rekord: ${best} pkt.`}`;
   $('list').replaceChildren(...g.log.map(({ track, pts }) => {
     const li = el('li'), img = el('img'), d = el('div'), a = el('a', track.title);
     img.alt = ''; if (track.cover) img.src = track.cover;
@@ -593,7 +646,7 @@ function drawCard() {
   let y = TOP + (spare - Math.min(24, spare / 4)) / 2;
   if (nick) { x.fillStyle = '#ffcf33'; fit(nick, 88, W - 2 * M); x.fillText(nick, W / 2, y + 74); y += nickH; }
   x.fillStyle = '#f5f0e3'; font(42, 600);
-  x.fillText(`Tryb ${MODE_NAMES[g.hard ? 'hard' : 'normal']}, odgadnięte ${g.log.filter(t => t.pts).length} z ${g.log.length}`, W / 2, y + 40);
+  x.fillText(`Tryb ${MODE_NAMES[modeOf(g)]}, odgadnięte ${g.log.filter(t => t.pts).length} z ${g.log.length}`, W / 2, y + 40);
   y += modeH + gap;
   x.fillStyle = '#aaa2bf'; font(38, 600); x.fillText(g.artists.length > 1 ? 'Artyści:' : 'Artysta:', W / 2, y + 36);
   y += labelH;
