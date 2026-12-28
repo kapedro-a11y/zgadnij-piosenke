@@ -61,6 +61,7 @@ legend{font-weight:700;margin-bottom:8px;padding:0}
 .label{width:42%;aspect-ratio:1;border-radius:50%;background:var(--pink) center/cover;display:grid;place-items:center;color:#fff;font:800 44px/1 var(--display);transition:width .3s}
 .revealed .label{width:76%}
 @keyframes spin{to{transform:rotate(360deg)}}
+#play:disabled{color:var(--soft)}
 #play{position:absolute;inset:0;margin:auto;width:max-content;height:52px;font-weight:700}
 #answers{display:grid;gap:10px}
 #answers button{text-align:left;display:flex;gap:12px;font-weight:600;overflow-wrap:anywhere}
@@ -105,7 +106,7 @@ a{color:inherit}
   <div id="picked"></div>
   <fieldset><legend>Tryb gry</legend><div class="modes">
     <label><input type="radio" name="mode" value="normal"><span><b></b><small>15 sekund na odpowiedź</small></span></label>
-    <label><input type="radio" name="mode" value="hard"><span><b></b><small>1 sekunda piosenki, 3 próby</small></span></label>
+    <label><input type="radio" name="mode" value="hard"><span><b></b><small>1 sekunda piosenki, 3 próby, 3 powtórki</small></span></label>
   </div></fieldset>
   <div class="row"><button class="main" id="start" disabled>Graj</button><button id="openRecords">Rekordy</button></div>
   <p id="best" class="muted"></p>
@@ -155,6 +156,7 @@ const SPEED = 2;
 const speedPoints = left => 10 + Math.round(90 * (Math.max(0, left) / SECONDS) ** SPEED);
 // Tryb „Sekunda”: długość fragmentu i punkty w kolejnych próbach.
 const HARD = [{ sec: 1, pts: 1000 }, { sec: 3, pts: 600 }, { sec: 8, pts: 300 }];
+const REPLAYS = 3; // tyle razy w jednej rundzie można ponownie odsłuchać fragment
 const HARD_FROM = 3; // pomijamy początek nagrania, bo bywa wyciszony
 
 const $ = id => document.getElementById(id);
@@ -334,11 +336,10 @@ function nextRound() {
   if (!track || g.log.length >= g.total) return finish();
   const others = shuffle(g.pool.filter(t => t !== track));
   const wrong = [...others.filter(t => t.artist === track.artist), ...others.filter(t => t.artist !== track.artist)].slice(0, 3);
-  r = { track, done: false, left: SECONDS, last: 0, stage: 0, from: null };
+  r = { track, done: false, left: SECONDS, last: 0, stage: 0, from: null, replays: REPLAYS, ended: false };
   $('round').textContent = `Runda ${g.log.length + 1} z ${g.total}`;
   $('pts').textContent = `${g.score} pkt`;
   $('after').hidden = true; $('play').hidden = true; $('more').hidden = true;
-  $('play').textContent = '▶ Odtwórz';
   $('deck').className = 'deck'; $('label').textContent = '?'; $('label').style.backgroundImage = '';
   $('bar').style.strokeDashoffset = 0;
   $('answers').replaceChildren(...shuffle([track, ...wrong]).map((t, i) => {
@@ -347,10 +348,11 @@ function nextRound() {
   }));
   audio.src = track.preview + (g.hard ? '#t=' + HARD_FROM : ''); play();
 }
-function play() {
+function play(resume = false) {
   const mine = r;
-  $('play').hidden = true;
-  if (g.hard && r.from !== null) audio.currentTime = r.from; // fragment zawsze od tego samego miejsca
+  $('play').hidden = true; $('play').disabled = false; $('play').textContent = '▶ Odtwórz';
+  r.ended = false;
+  if (g.hard && !resume && r.from !== null) audio.currentTime = r.from; // fragment zawsze od tego samego miejsca
   audio.play().catch(e => { if (mine === r && !r.done && e.name === 'NotAllowedError') $('play').hidden = false; });
 }
 audio.onplaying = () => {
@@ -376,7 +378,10 @@ function clipTick() { // zatrzymuje muzykę po dozwolonej liczbie sekund
   if (!r || r.done || audio.paused) return clearInterval(clip);
   const part = (audio.currentTime - r.from) / HARD[r.stage].sec;
   $('bar').style.strokeDashoffset = 100 * Math.min(1, Math.max(0, part));
-  if (part >= 1) { clearInterval(clip); $('play').textContent = '↻ Jeszcze raz'; audio.pause(); }
+  if (part >= 1) { clearInterval(clip); r.ended = true;
+    $('play').textContent = r.replays ? `↻ Jeszcze raz (${r.replays})` : 'Brak powtórek';
+    $('play').disabled = !r.replays; audio.pause();
+  }
 }
 function showTry(prefix = '') {
   const now = HARD[r.stage], next = HARD[r.stage + 1];
@@ -508,7 +513,11 @@ $('save').onclick = () => {
 $('start').onclick = $('again').onclick = start;
 $('next').onclick = nextRound;
 $('longer').onclick = () => { if (r && !r.done && r.stage < HARD.length - 1) nextTry(''); };
-$('play').onclick = play;
+$('play').onclick = () => {
+  if (!r || r.done) return;
+  if (!r.ended) return play(true); // wznowienie po przerwaniu, np. przez telefon, nie zużywa powtórki
+  if (r.replays > 0) { r.replays--; play(); }
+};
 $('quit').onclick = () => { stop(); renderHome(); show('home'); };
 $('change').onclick = $('closeRecords').onclick = () => show('home');
 $('openRecords').onclick = () => { renderRecords(); show('records'); };
