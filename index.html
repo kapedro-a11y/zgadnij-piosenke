@@ -293,7 +293,7 @@ function renderMine() {
 const FB = { key: 'AIzaSyBkKn-FeQ6YMUdecVGpBdKKXU2iWOzd7Qw', project: 'zgadnij-piosenke-1a4ed' };
 const FB_DOCS = `projects/${FB.project}/databases/(default)/documents`, FB_URL = 'https://firestore.googleapis.com/v1/' + FB_DOCS;
 const TOP = 50;
-const RANKED = ['normal', 'hard']; // tryby, które mają już opublikowane reguły w bazie
+const RANKED = ['normal', 'hard', 'type']; // tryby, które mają opublikowane reguły w bazie
 async function api(url, body, token, form) {
   const res = await fetch(url, {
     method: body ? 'POST' : 'GET', signal: AbortSignal.timeout?.(12000),
