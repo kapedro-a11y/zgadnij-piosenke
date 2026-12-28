@@ -73,6 +73,15 @@ legend{font-weight:700;margin-bottom:8px;padding:0}
 #after p{margin:0 0 12px}
 a{color:inherit}
 .score{color:var(--accent);font:800 clamp(84px,26vw,140px)/.95 var(--display);letter-spacing:-.03em;font-variant-numeric:tabular-nums}
+#tables h3{margin:26px 0 8px;font-size:19px}
+#tables ol{list-style:none;margin:0;padding:0}
+#tables li{display:grid;grid-template-columns:28px 1fr auto;gap:10px;align-items:baseline;padding:10px 0;border-top:1px solid #40385a}
+#tables li>div{min-width:0;overflow-wrap:anywhere}
+#tables small{display:block;color:var(--soft)}
+#tables i{font-style:normal;color:var(--soft)}
+#tables li>b{font-size:21px;font-variant-numeric:tabular-nums}
+#tables li:first-child>b{color:var(--accent)}
+#closeRecords{margin-top:28px}
 #card{display:block;width:min(100%,320px);aspect-ratio:4/5;margin:14px auto;border-radius:10px;border:1px solid #40385a}
 #list{list-style:none;margin:22px 0;padding:0}
 #list li{display:grid;grid-template-columns:48px 1fr auto;gap:12px;align-items:center;padding:9px 0;border-top:1px solid #40385a}
@@ -98,7 +107,7 @@ a{color:inherit}
     <label><input type="radio" name="mode" value="normal"><span><b></b><small>15 sekund na odpowiedź</small></span></label>
     <label><input type="radio" name="mode" value="hard"><span><b></b><small>1 sekunda piosenki, 3 próby</small></span></label>
   </div></fieldset>
-  <button class="main" id="start" disabled>Graj</button>
+  <div class="row"><button class="main" id="start" disabled>Graj</button><button id="openRecords">Rekordy</button></div>
   <p id="best" class="muted"></p>
   <p class="muted">Fragmenty i okładki: iTunes, zapasowo Deezer.</p>
 </section>
@@ -113,6 +122,12 @@ a{color:inherit}
   <div id="answers"></div>
   <div id="more" hidden><p id="tryInfo" role="status"></p><button id="longer"></button></div>
   <div id="after" hidden><p id="verdict" role="status"></p><button class="main" id="next">Dalej</button></div>
+</section>
+
+<section id="records" hidden>
+  <h2>Rekordy</h2>
+  <div id="tables"></div>
+  <button class="main" id="closeRecords">Wróć do menu</button>
 </section>
 
 <section id="end" hidden>
@@ -226,15 +241,32 @@ function loadTracks(a) {
 // ---- Wybór artystów ----
 let picked = store.get('artists', []);
 let mode = store.get('mode', 'normal') === 'hard' ? 'hard' : 'normal';
-const bestKey = m => m === 'hard' ? 'best_hard' : 'best_100'; // osobny rekord dla każdego trybu
-// Dawny rekord był liczony do 1000 pkt za rundę, teraz jest do 100.
-if (store.get('best_100', null) === null && store.get('best', 0)) store.set('best_100', Math.round(store.get('best', 0) / 10));
+// Lista najlepszych wyników, osobna dla każdego trybu.
+const KEEP = 10;
+const scores = m => { const l = store.get('scores_' + m, []); return Array.isArray(l) ? l : []; };
+function addScore(m, entry) {
+  store.set('scores_' + m, [...scores(m), entry].sort((a, b) => b.score - a.score).slice(0, KEEP));
+}
+const bestOf = m => scores(m)[0]?.score || 0;
+function renderRecords() {
+  $('tables').replaceChildren(...['normal', 'hard'].flatMap(m => {
+    const list = scores(m), head = el('h3', `Tryb ${MODE_NAMES[m]}`);
+    if (!list.length) return [head, el('p', 'Jeszcze pusto. Zagraj w tym trybie, żeby zapisać pierwszy wynik.', 'muted')];
+    const ol = el('ol');
+    ol.append(...list.map((e, i) => {
+      const li = el('li'), d = el('div', e.artists.join(', '));
+      d.append(el('small', `${new Date(e.date).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })}, odgadnięte ${e.hits} z ${e.total}`));
+      li.append(el('i', `${i + 1}.`), d, el('b', e.score)); return li;
+    }));
+    return [head, ol];
+  }));
+}
 for (const i of document.querySelectorAll('[name=mode]')) {
   i.nextElementSibling.querySelector('b').textContent = MODE_NAMES[i.value];
   i.checked = i.value === mode;
   i.onchange = () => { mode = i.value; store.set('mode', mode); renderHome(); };
 }
-const show = id => { for (const s of ['home', 'game', 'end']) $(s).hidden = s !== id; scrollTo(0, 0); };
+const show = id => { for (const s of ['home', 'game', 'end', 'records']) $(s).hidden = s !== id; scrollTo(0, 0); };
 function renderHome() {
   $('picked').replaceChildren(...picked.map(a => {
     const b = el('button', a.name + '  ×'); b.setAttribute('aria-label', 'Usuń: ' + a.name);
@@ -242,7 +274,7 @@ function renderHome() {
     return b;
   }));
   $('start').disabled = !picked.length;
-  const best = store.get(bestKey(mode), 0);
+  const best = bestOf(mode);
   $('best').textContent = best ? `Twój rekord (tryb ${MODE_NAMES[mode]}): ${best} pkt` : '';
 }
 function savePicked() { store.set('artists', picked); renderHome(); }
@@ -394,8 +426,8 @@ function stop() { r = null; audio.pause(); }
 function finish() {
   stop();
   if (!g.log.length) { show('home'); $('msg').textContent = 'Nie udało się odtworzyć fragmentów. Spróbuj ponownie za chwilę.'; cache.clear(); return; }
-  const best = store.get(bestKey(g.hard ? 'hard' : 'normal'), 0), rec = g.score > best;
-  if (rec) store.set(bestKey(g.hard ? 'hard' : 'normal'), g.score);
+  const best = bestOf(g.hard ? 'hard' : 'normal'), rec = g.score > best;
+  if (g.score) addScore(g.hard ? 'hard' : 'normal', { score: g.score, hits: g.log.filter(x => x.pts).length, total: g.log.length, artists: g.artists, date: Date.now() });
   $('endTitle').textContent = rec ? 'Nowy rekord!' : 'Twój wynik';
   $('final').textContent = g.score;
   $('summary').textContent = `Tryb ${MODE_NAMES[g.hard ? 'hard' : 'normal']}. Odgadnięte: ${g.log.filter(x => x.pts).length} z ${g.log.length}. ${rec ? '' : `Rekord: ${best} pkt.`}`;
@@ -478,7 +510,8 @@ $('next').onclick = nextRound;
 $('longer').onclick = () => { if (r && !r.done && r.stage < HARD.length - 1) nextTry(''); };
 $('play').onclick = play;
 $('quit').onclick = () => { stop(); renderHome(); show('home'); };
-$('change').onclick = () => show('home');
+$('change').onclick = $('closeRecords').onclick = () => show('home');
+$('openRecords').onclick = () => { renderRecords(); show('records'); };
 addEventListener('keydown', e => {
   if ($('game').hidden || !r || r.done || e.ctrlKey || e.metaKey || e.altKey) return;
   const b = $('answers').children[e.key - 1]; if (b && !b.disabled) b.click();
