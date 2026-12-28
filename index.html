@@ -5,9 +5,9 @@
 <meta name="theme-color" content="#14111d">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Zgadnij piosenkę</title>
-<link rel="icon" href="apple-touch-icon.png?v=2" type="image/png">
+<link rel="icon" href="apple-touch-icon.png?v=3" type="image/png">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=3">
 <meta name="apple-mobile-web-app-title" content="Zgadnij">
 <style>
 @font-face{font-family:"Barlow Condensed";font-weight:600;font-display:swap;src:url(fonts/barlow-600.woff2) format("woff2")}
@@ -53,6 +53,7 @@ a{color:inherit;text-underline-offset:3px;text-decoration-color:var(--line)}
 .bigdisc::before{content:"";position:absolute;inset:31%;border-radius:50%;background:radial-gradient(circle,var(--bg) 0 9%,transparent 10%),linear-gradient(90deg,#0002 50%,transparent 50%),var(--accent);animation:spin 6s linear infinite;transition:background-color .3s}
 .bigdisc::after,.deck::before{content:"";position:absolute;inset:0;border-radius:50%;background:conic-gradient(from 20deg,transparent 0 6%,#fff2 12%,transparent 19% 55%,#ffffff1c 62%,transparent 69%)}
 @media(min-width:620px){.bigdisc{right:-8px;top:-34px;width:240px}}
+.logo{display:block;margin:-10px 0 10px -2px;filter:drop-shadow(0 0 7px #fff5)}
 #home>p:first-of-type{max-width:31ch;margin-top:16px}
 
 /* tryby: okładki, z których wysuwa się płyta */
@@ -168,6 +169,7 @@ legend{margin-bottom:10px;padding:0}
 <main>
 <section id="home">
   <div class="bigdisc" aria-hidden="true"></div>
+  <img class="logo" id="logo" src="logo.png" alt="2115" width="84" height="84">
   <h1>Zgadnij piosenkę</h1>
   <p>Posłuchaj fragmentu i podaj tytuł. Im szybciej, tym więcej punktów.</p>
   <p id="nojs"><b>Gra nie działa w tym podglądzie.</b> Pobierz plik i otwórz go w przeglądarce, np. Chrome, Edge lub Firefox.</p>
@@ -908,7 +910,12 @@ function drawCard() {
   x.fillStyle = '#14111d'; x.fillRect(0, 0, W, H);
   const light = x.createRadialGradient(W / 2, 480, 200, W / 2, 480, 760); light.addColorStop(0, A + '3d'); light.addColorStop(1, A + '00'); x.fillStyle = light; x.fillRect(0, 0, W, H);
   x.textAlign = 'center'; x.textBaseline = 'alphabetic';
-  x.fillStyle = '#f5f0e3'; font(84); x.fillText('Zgadnij piosenkę', W / 2, 120);
+  x.fillStyle = '#f5f0e3'; font(84);
+  // Logo tylko w opublikowanej grze: obrazek wczytany z dysku zablokowałby zapis grafiki.
+  const logo = $('logo'), withLogo = location.protocol.startsWith('http') && logo.complete && logo.naturalWidth;
+  const LOGO = withLogo ? 132 : 0, titleW = x.measureText('Zgadnij piosenkę').width, left = (W - titleW - (LOGO && LOGO + 22)) / 2;
+  if (LOGO) x.drawImage(logo, left, 16, LOGO, LOGO);
+  x.fillText('Zgadnij piosenkę', W - left - titleW / 2, 110);
   // Płyta: żółty łuk pokazuje, jaką część wszystkich punktów udało się zdobyć.
   circle(300, '#0a0810');
   for (let q = 190; q < 295; q += 11) circle(q, null, '#251f36', 2);
